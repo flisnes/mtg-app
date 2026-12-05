@@ -1254,6 +1254,22 @@ button.danger-outline {
   font-family: ui-monospace, monospace;
   word-break: break-word;
 }
+/* A routed screen that threw (ErrorBoundary, screen variant): shown inside
+   .app-main, between the search bar and the tab bar. */
+.screen-error {
+  max-width: 420px;
+  margin: 3rem auto;
+  padding: 0 1.5rem;
+  text-align: center;
+}
+.screen-error h2 {
+  font-size: 1.15rem;
+  margin: 0 0 0.75rem;
+}
+.screen-error .confirm-row {
+  justify-content: center;
+  flex-wrap: wrap;
+}
 .progress {
   height: 8px;
   border-radius: 6px;

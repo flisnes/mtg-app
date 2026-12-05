@@ -27,6 +27,11 @@ import { recordSealedPrices } from './price/sealedTracking.js';
 import { ensureRates } from './price/rates.js';
 import { startImageCacheUpkeep } from './util/imageCache.js';
 import { afterPaint } from './util/afterPaint.js';
+import { runChores } from './util/chores.js';
+import { requestPersistentStorage, STORAGE_PERSIST_ASKED_KEY } from './util/persistStorage.js';
+import { readLocal, writeLocal } from './util/localStore.js';
+import { ErrorBoundary } from './components/ErrorBoundary.js';
+import { logError } from './errorLog.js';
 
 // Third-party notices carry ~26KB of verbatim licence text. Lazy so that
 // weight lands in its own chunk instead of the bundle everyone downloads.
@@ -70,32 +75,61 @@ const PRIMARY_NAV: { to: Tab; label: string; icon: IconName }[] = [
   { to: '/more', label: 'More', icon: 'more' },
 ];
 
+/**
+ * Ask the browser not to evict this origin's storage. Waits for onboarding: a
+ * brand-new visitor has nothing to lose yet, and Firefox shows a prompt.
+ */
+async function keepStorage(): Promise<void> {
+  if (!(await getSetting<boolean>('onboardingComplete'))) return;
+  await requestPersistentStorage(navigator.storage, {
+    read: () => readLocal(STORAGE_PERSIST_ASKED_KEY),
+    write: (v) => writeLocal(STORAGE_PERSIST_ASKED_KEY, v),
+  });
+}
+
+const logChoreError = (name: string, err: unknown): void =>
+  logError(`chore:${name}`, err instanceof Error ? err.message : String(err), err instanceof Error ? err.stack : undefined);
+
 export function App() {
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
+  const [bootError, setBootError] = useState<Error | null>(null);
 
   useEffect(() => {
-    void getSetting<boolean>('onboardingComplete').then((v) => setOnboarded(!!v));
+    getSetting<boolean>('onboardingComplete').then(
+      (v) => setOnboarded(!!v),
+      // Without the flag there is nothing to render. Hand the failure to the
+      // root error screen instead of leaving a blank page up forever.
+      (err: unknown) => setBootError(err instanceof Error ? err : new Error(String(err))),
+    );
     // Everything below reads the same IndexedDB the first screen is querying,
-    // so it waits for the browser to go idle — see util/afterPaint.ts.
-    afterPaint(() => {
-      // Record today's price for every unopened product on the sealed shelf
-      // (the cards' half waits on the snapshot: DailyPriceRecorder below).
-      void recordSealedPrices();
-      // Top up today's exchange rates if the display currency needs any (no-op
-      // when prices are shown in the currency Scryfall already quotes).
-      void ensureRates();
-      // Signed-in: start the sync engine (live push + outbox drain), then
-      // refresh trade-match notifications (throttled).
-      initSyncEngine();
-      void maybeFetchMatches();
-      // Agent connections (Settings): no-op unless the pref is on.
-      initAgentBridge();
-      // Trim the card-image cache back to this device's budget (Settings → Card
-      // images); the service worker only enforces the build-time ceiling.
-      startImageCacheUpkeep();
-    });
+    // so it waits for the browser to go idle — see util/afterPaint.ts. Each
+    // chore stands alone: one that throws does not take the others with it.
+    afterPaint(() =>
+      runChores(
+        [
+          // Record today's price for every unopened product on the sealed shelf
+          // (the cards' half waits on the snapshot: DailyPriceRecorder below).
+          ['sealed-prices', recordSealedPrices],
+          // Top up today's exchange rates if the display currency needs any
+          // (no-op when prices are shown in the currency Scryfall already quotes).
+          ['rates', ensureRates],
+          // Signed-in: start the sync engine (live push + outbox drain), then
+          // refresh trade-match notifications (throttled).
+          ['sync', initSyncEngine],
+          ['matches', maybeFetchMatches],
+          // Agent connections (Settings): no-op unless the pref is on.
+          ['agent-bridge', initAgentBridge],
+          // Trim the card-image cache back to this device's budget (Settings →
+          // Card images); the service worker only enforces the build-time ceiling.
+          ['image-cache', startImageCacheUpkeep],
+          ['keep-storage', keepStorage],
+        ],
+        logChoreError,
+      ),
+    );
   }, []);
 
+  if (bootError) throw bootError;
   if (onboarded === null) return null; // brief: waiting on the onboarding flag
   if (!onboarded) {
     return (
@@ -151,7 +185,8 @@ function AppShell() {
   const [updating, setUpdating] = useState(false);
   const [offlineReady, setOfflineReady] = useState(false);
   const toast = useToast();
-  const activeTab = tabFor(useLocation().pathname);
+  const { pathname } = useLocation();
+  const activeTab = tabFor(pathname);
   const {
     prompt: dataPrompt,
     downloading: updatingData,
@@ -246,6 +281,9 @@ function AppShell() {
       <AppHotkeys />
 
       <main className="app-main">
+        {/* A screen that throws is replaced by an error panel in here; the
+            search bar above and the tab bar below stay usable. */}
+        <ErrorBoundary screen resetKey={pathname}>
         <Suspense fallback={null}>
           <Routes>
             <Route path="/" element={<Collection />} />
@@ -288,6 +326,7 @@ function AppShell() {
             <Route path="*" element={<Collection />} />
           </Routes>
         </Suspense>
+        </ErrorBoundary>
       </main>
 
       <nav className="tab-bar" aria-label="Primary">

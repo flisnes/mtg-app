@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { db } from '../db/schema.js';
 import { hasUsableLocalDb, prepareInitialDownload, type RunSync, type SyncState } from './sync.js';
 
 // Gates the app on a ready card database (beta plan §3). When a usable local DB
@@ -42,15 +43,24 @@ export function CardDbGate({ children }: { children: ReactNode }) {
 
     void (async () => {
       setState({ status: 'checking' });
-      if (await hasUsableLocalDb()) return setState({ status: 'ready' });
-      const plan = await prepareInitialDownload();
-      if (plan.kind === 'offline-no-db') return setState({ status: 'offline-no-db' });
-      if (plan.kind === 'error') return setState({ status: 'error', message: plan.message });
-      run.current = plan.run;
-      // Everything's already on disk and only the version stamp is missing —
-      // there's no data to spend, so don't make anyone tap a button for it.
-      if (plan.sizeBytes === 0) return startDownload();
-      setState({ status: 'confirm', sizeBytes: plan.sizeBytes, resuming: plan.resuming });
+      try {
+        // Open by hand: once an open has failed, Dexie refuses every read until
+        // someone opens again, so without this Retry could never succeed.
+        await db.open();
+        if (await hasUsableLocalDb()) return setState({ status: 'ready' });
+        const plan = await prepareInitialDownload();
+        if (plan.kind === 'offline-no-db') return setState({ status: 'offline-no-db' });
+        if (plan.kind === 'error') return setState({ status: 'error', message: plan.message });
+        run.current = plan.run;
+        // Everything's already on disk and only the version stamp is missing —
+        // there's no data to spend, so don't make anyone tap a button for it.
+        if (plan.sizeBytes === 0) return startDownload();
+        setState({ status: 'confirm', sizeBytes: plan.sizeBytes, resuming: plan.resuming });
+      } catch (err) {
+        // The browser's storage would not open or read. Say so, with Retry,
+        // where this used to sit on "Checking for card data…" for good.
+        setState({ status: 'error', message: err instanceof Error ? err.message : String(err) });
+      }
     })();
   }, [attempt, startDownload]);
 

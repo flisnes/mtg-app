@@ -2,6 +2,13 @@
 
 Testers: the app shows an "Update now" banner when a new version is published.
 
+## 0.202.2
+
+- **Fixed: one broken screen no longer takes the whole app with it.** When a screen failed to draw, the error page replaced everything, and reloading led straight back to the same screen. The error now stays inside that screen: the search bar and the tabs keep working, and leaving the screen clears it. The same goes for a screen whose code fails to download on a bad connection, where "Reload app" is the way out.
+- **Fixed: startup no longer sticks on "Checking for card data…".** If the browser's storage refused to open, the app waited there forever. It now shows the error with a Retry button, and Retry works as soon as storage does. A rarer failure a step later, which left a blank page, now reaches the error screen.
+- **Changed: the app asks the browser to keep its storage.** A browser may clear a site's data when the device runs low on space, and for anyone not signed in the collection lives only there. After setup the app now asks for persistent storage. Chrome and Safari decide on their own without showing anything; Firefox shows a permission prompt, and a "no" is not asked again for a week.
+- **Under the hood: the launch chores run independently.** A failure in one (price snapshot, exchange rates, sync start, image cache) no longer skips the ones after it, and it lands in the diagnostics under the chore's name.
+
 ## 0.202.1
 
 - **Fixed: a badly formed message could stop the trade server.** One malformed message to the trade relay took the server down, and every trade and device transfer in progress went with it until it restarted. The relay now answers such a message with an error and carries on.

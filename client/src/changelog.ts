@@ -32,6 +32,23 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_RECENT: ChangelogEntry[] = [
   {
+    version: '0.202.2',
+    changes: [
+      {
+        kind: 'fixed',
+        text: 'A screen that hits an error no longer takes the whole app down: the search bar and the tabs keep working, and leaving the screen clears it.',
+      },
+      {
+        kind: 'fixed',
+        text: "Startup no longer sticks on \"Checking for card data…\" when the browser's storage will not open. You get the error and a Retry button.",
+      },
+      {
+        kind: 'changed',
+        text: 'The app asks the browser not to clear its storage when the device runs low on space. Firefox asks you first.',
+      },
+    ],
+  },
+  {
     version: '0.202.1',
     changes: [
       {
@@ -151,15 +168,6 @@ export const CHANGELOG_RECENT: ChangelogEntry[] = [
       {
         kind: 'changed',
         text: 'Every sheet has its ✕ top-right and its main button bottom-right, the plus/minus counters all match, and Escape closes a ⋯ menu without closing the card behind it.',
-      },
-    ],
-  },
-  {
-    version: '0.200.8',
-    changes: [
-      {
-        kind: 'changed',
-        text: 'Importing a list looks the same everywhere: labelled condition, finish and language pickers, an Upload file button, and Analyze on the right.',
       },
     ],
   },

@@ -35,7 +35,10 @@ export const LANG_NAMES: Record<string, string> = {
 
 /** Spelled-out language name, falling back to the raw code Scryfall gave us. */
 export function langName(lang: string): string {
-  return LANG_NAMES[lang] ?? lang;
+  // Own keys only, so a stored "__proto__" or "constructor" comes back as the
+  // raw code and not as something off Object.prototype.
+  const name = Object.hasOwn(LANG_NAMES, lang) ? LANG_NAMES[lang] : undefined;
+  return name ?? lang;
 }
 
 /** The traits a copy, a slot or a wish can name. Empty and missing both read as "any". */

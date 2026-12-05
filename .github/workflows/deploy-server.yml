@@ -28,6 +28,12 @@ jobs:
 
       - run: npm ci
 
+      # Same gate as the Pages deploy: a red suite stops the deploy. The server
+      # has no suite of its own yet; the shared code it bundles is exercised
+      # through the client and sim tests.
+      - name: Test
+        run: npm test
+
       # esbuild strips types without checking them, so a type error would ship
       # straight to production. Gate the bundle on tsc first.
       - name: Typecheck server

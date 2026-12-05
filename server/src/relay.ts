@@ -146,11 +146,19 @@ export function registerTradeRelay(app: FastifyInstance, accounts: AccountStore,
       } catch {
         return sendError(socket, 'malformed', 'invalid JSON');
       }
-      if (msg.v !== PROTOCOL_VERSION) {
-        return sendError(socket, 'protocol_version', `expected protocol v${PROTOCOL_VERSION}`);
+      // JSON.parse also returns null, numbers, strings and arrays. Only an
+      // object can be a message, and reading a field off null throws.
+      if (typeof msg !== 'object' || msg === null || Array.isArray(msg)) {
+        return sendError(socket, 'malformed', 'expected a JSON object');
       }
 
+      // Everything that reads the message sits inside this try: a throw in here
+      // costs the sender one error reply, never the process (and with it every
+      // trade and transfer in flight).
       try {
+        if (msg.v !== PROTOCOL_VERSION) {
+          return sendError(socket, 'protocol_version', `expected protocol v${PROTOCOL_VERSION}`);
+        }
         if (isTransferMessage(msg)) handleTransfer(socket, ctx, msg);
         else handle(socket, ctx, msg, accounts, hub);
       } catch (err) {

@@ -112,7 +112,10 @@ const FLAGS: Record<string, ReactNode> = {
  * lives on whatever chip or row wraps it.
  */
 export function LangFlag({ lang, size = 10 }: { lang: string; size?: number }) {
-  const art = FLAGS[lang];
+  // Own keys only: `lang` can come from another user's published list, and
+  // "__proto__" on a plain object answers with Object.prototype, which React
+  // refuses to render.
+  const art = Object.hasOwn(FLAGS, lang) ? FLAGS[lang] : undefined;
   if (!art) return <span className="lang-code">{lang}</span>;
   return (
     <svg

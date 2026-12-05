@@ -32,6 +32,19 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_RECENT: ChangelogEntry[] = [
   {
+    version: '0.202.1',
+    changes: [
+      {
+        kind: 'fixed',
+        text: 'A badly formed message can no longer stop the trade server and drop the trades in progress.',
+      },
+      {
+        kind: 'fixed',
+        text: 'A card copy with an unknown language code no longer breaks the screen it appears on.',
+      },
+    ],
+  },
+  {
     version: '0.202.0',
     changes: [
       {

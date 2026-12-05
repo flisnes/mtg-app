@@ -52,6 +52,11 @@ jobs:
 
       - run: npm ci
 
+      # Push to main is the release, so the suites gate it: a red test stops
+      # the deploy before anything is built.
+      - name: Test
+        run: npm test
+
       # Reuse the last-built card DB on code-only pushes. Rebuilding on every
       # push re-pulls Scryfall and re-hashes the chunks, which would prompt every
       # client to re-download ~14 MB for a change that isn't card data at all.

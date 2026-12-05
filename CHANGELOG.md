@@ -2,6 +2,12 @@
 
 Testers: the app shows an "Update now" banner when a new version is published.
 
+## 0.202.1
+
+- **Fixed: a badly formed message could stop the trade server.** One malformed message to the trade relay took the server down, and every trade and device transfer in progress went with it until it restarted. The relay now answers such a message with an error and carries on.
+- **Fixed: an unknown language code could replace the app with the error screen.** A card copy whose language was not a real language code, from an import or on another user's published list, made the app fail while drawing its flag. It now shows the raw code instead.
+- **Under the hood: the tests run before every deploy.** A failing test now stops both the app and the server from being published.
+
 ## 0.202.0
 
 - **Added: a server admin panel for the operator.** Settings now shows a "Server admin" entry for the operator account only. It opens a page with four sections: the server itself (uptime, memory, database sizes, whether registration is open), every account as metadata (when it joined, when it was last seen, how many devices sync, how much it stores, the size of its published lists, never the cards themselves), what is live on the relay right now (open trades, device transfers, sync listeners, counters since boot), and the price archive (last archived day with a warning when it falls behind, the daily and monthly jobs' last outcome, the backfill). From there the operator can run the archive or the monthly import on the spot, sign a user out everywhere, or delete an account. Everyone else sees nothing new; the server answers the admin routes with a plain refusal for any other account.

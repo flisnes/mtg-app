@@ -8,13 +8,17 @@
 // this file and rerun it against a fresh full build.
 import { readFileSync } from 'node:fs';
 import type { OracleCard } from '../../../shared/src/card.js';
-import { namedTokenIds, sanitizeCardBehavior, type CardBehavior } from '../../../shared/src/behavior.js';
-import { buildSimDeck, type DeckRow, type SimDeck } from '../../src/simDeck.js';
+import { sanitizeCardBehavior, type CardBehavior } from '../../../shared/src/behavior.js';
+import { analysisTokenIds, assembleAnalysis, type AnalysisRules } from '../../src/analysisInput.js';
+import { NO_DEFAULTS } from '../../src/defaults.js';
+import type { DeckRow, SimDeck } from '../../src/simDeck.js';
 import { defaultSimOptions, traceGame, type SimOptions } from '../../src/simulate.js';
 
 const data = JSON.parse(readFileSync(new URL('./rigCards.json', import.meta.url), 'utf8')) as { cards: OracleCard[]; tokens: OracleCard[] };
 const byName = new Map(data.cards.map((c) => [c.name, c]));
 const tokenById = new Map(data.tokens.map((c) => [c.oracleId, c]));
+/** The token cards of the slice: the "card database" a golden deck looks its named tokens up in. */
+export const tokenCards: readonly OracleCard[] = data.tokens;
 
 export const card = (name: string): OracleCard => {
   const c = byName.get(name);
@@ -33,16 +37,18 @@ export const b = (x: unknown): CardBehavior => {
 };
 
 /**
- * A deck with rules by card name. `withTokens` does what DeckAnalysis does:
- * every token card a rule names is loaded beside the deck, so an Overlord can
- * make its Everywhere.
+ * A deck with rules by card name and nothing shipped, assembled the way the
+ * analysis page does it. `withTokens` loads every token card a rule names
+ * beside the deck, so an Overlord can make its Everywhere; off, the rule
+ * makes nothing, which is the page before the card database has answered.
  */
 export const deckWith = (r: DeckRow[], m: Record<string, CardBehavior>, withTokens = true): SimDeck => {
-  const map = new Map<string, CardBehavior>();
-  for (const [name, beh] of Object.entries(m)) map.set(card(name).oracleId, beh);
-  const tokens = new Map<string, OracleCard>();
-  if (withTokens) for (const id of namedTokenIds(map.values())) if (tokenById.has(id)) tokens.set(id, tokenById.get(id)!);
-  return buildSimDeck(r, map, undefined, undefined, tokens);
+  const behaviors = new Map<string, CardBehavior>();
+  for (const [name, beh] of Object.entries(m)) behaviors.set(card(name).oracleId, beh);
+  const rules: AnalysisRules = { rows: r, behaviors, defaults: NO_DEFAULTS };
+  const tokenOracles = new Map<string, OracleCard>();
+  if (withTokens) for (const id of analysisTokenIds(rules)) if (tokenById.has(id)) tokenOracles.set(id, tokenById.get(id)!);
+  return assembleAnalysis({ ...rules, tokenOracles, format: 'commander', onPlay: true }).deck;
 };
 
 /** The rigs' shared options: 4,000 games, no mulligans, on the play, no table. */

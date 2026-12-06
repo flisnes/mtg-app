@@ -6,6 +6,14 @@
 //
 // Two layers: the Compound File container (a little FAT filesystem) holds a
 // "Workbook" stream, and that stream is a run of BIFF records.
+//
+// The file is whatever the user picked, so nothing in it is trusted to say how
+// much work it is. Every table, chain and grid below is bounded by something
+// this reader knows for itself (the size of the buffer, the format's own
+// limits) and never by a count read out of the file: a sector chain that loops
+// or a cell claiming column 65535 is a damaged file, said in one sentence,
+// not a tab that stops answering. It runs in a worker with a time budget
+// besides (readOrder.ts), which is the net under this one.
 
 export interface XlsSheet {
   name: string;
@@ -17,6 +25,18 @@ const FREE = 0xffffffff;
 
 const NOT_XLS = 'Not an .xls file';
 
+/** A hundred times the biggest order export seen. A workbook past this is something else. */
+export const MAX_XLS_BYTES = 8 * 1024 * 1024;
+export const XLS_TOO_BIG = 'This .xls file is too big to be an order';
+/** BIFF8's own grid is 256 columns wide. A cell past it is a damaged record. */
+const MAX_COLS = 256;
+/**
+ * Cells the sheet may come to once laid out as rows: twenty columns of twenty
+ * thousand lines. A few thousand records, each alone in the last column of its
+ * own row, are fifty kilobytes on disk and most of a million cells in memory.
+ */
+const MAX_CELLS = 400_000;
+
 /** Pull one named stream out of a Compound File (OLE2) container. */
 function readCfbStream(buf: Uint8Array, wanted: string[]): Uint8Array {
   // The header alone is 512 bytes; anything shorter has no signature to check.
@@ -25,44 +45,57 @@ function readCfbStream(buf: Uint8Array, wanted: string[]): Uint8Array {
   if (v.getUint32(0, true) !== 0xe011cfd0 || v.getUint32(4, true) !== 0xe11ab1a1) {
     throw new Error(NOT_XLS);
   }
-  const secSize = 1 << v.getUint16(0x1e, true);
-  const miniSecSize = 1 << v.getUint16(0x20, true);
+  // The format has two sector sizes (512 bytes, or 4096 in a version 4 file)
+  // and one mini sector size. Anything else is a damaged header, and every
+  // loop below counts in these.
+  const secShift = v.getUint16(0x1e, true);
+  const miniShift = v.getUint16(0x20, true);
+  if ((secShift !== 9 && secShift !== 12) || miniShift !== 6) throw new Error(NOT_XLS);
+  const secSize = 1 << secShift;
+  const miniSecSize = 1 << miniShift;
   const firstDir = v.getUint32(0x30, true);
   const miniCutoff = v.getUint32(0x38, true);
   const firstMiniFat = v.getUint32(0x3c, true);
   let difatNext = v.getUint32(0x44, true);
   const off = (sec: number) => (sec + 1) * secSize;
+  // How many whole sectors follow the header. No list of sectors in this file
+  // is longer than that: one that claims to be has looped back on itself.
+  const sectorCount = Math.floor(buf.byteLength / secSize) - 1;
+  // A sector the file is too short to hold: a truncated download, or a FAT
+  // entry that was never one. Either way there is nothing there to read.
+  const inFile = (sec: number) => sec < sectorCount;
 
   // The FAT's own sectors: 109 listed in the header, the rest in a DIFAT chain.
   const fatSecs: number[] = [];
-  for (let i = 0; i < 109; i++) {
-    const s = v.getUint32(0x4c + i * 4, true);
-    if (s !== FREE) fatSecs.push(s);
-  }
-  for (let guard = 0; difatNext !== END_OF_CHAIN && difatNext !== FREE && guard < 10_000; guard++) {
+  const addFatSector = (s: number) => {
+    if (s === FREE) return;
+    if (!inFile(s) || fatSecs.length >= sectorCount) throw new Error(NOT_XLS);
+    fatSecs.push(s);
+  };
+  for (let i = 0; i < 109; i++) addFatSector(v.getUint32(0x4c + i * 4, true));
+  for (let hops = 0; difatNext !== END_OF_CHAIN && difatNext !== FREE; hops++) {
+    if (!inFile(difatNext) || hops >= sectorCount) throw new Error(NOT_XLS);
     const base = off(difatNext);
-    for (let i = 0; i < secSize / 4 - 1; i++) {
-      const s = v.getUint32(base + i * 4, true);
-      if (s !== FREE) fatSecs.push(s);
-    }
+    for (let i = 0; i < secSize / 4 - 1; i++) addFatSector(v.getUint32(base + i * 4, true));
     difatNext = v.getUint32(base + secSize - 4, true);
   }
-  // A sector the file is too short to hold: a truncated download, or a FAT
-  // entry that was never one. Either way there is nothing there to read.
-  const inFile = (sec: number) => off(sec) + secSize <= buf.byteLength;
-  const fat: number[] = [];
-  for (const s of fatSecs) {
-    if (!inFile(s)) throw new Error(NOT_XLS);
-    for (let i = 0; i < secSize / 4; i++) fat.push(v.getUint32(off(s) + i * 4, true));
-  }
+  const perSector = secSize / 4;
+  const fat = new Uint32Array(fatSecs.length * perSector);
+  fatSecs.forEach((s, k) => {
+    for (let i = 0; i < perSector; i++) fat[k * perSector + i] = v.getUint32(off(s) + i * 4, true);
+  });
 
-  const chain = (start: number, table: number[]): number[] => {
+  /** The sectors of a chain, in order. `limit` is how many its container holds; a longer chain is a loop. */
+  const chain = (start: number, table: ArrayLike<number>, limit: number): number[] => {
     const out: number[] = [];
-    for (let s = start; s !== END_OF_CHAIN && s !== FREE && out.length <= table.length; s = table[s] ?? END_OF_CHAIN) out.push(s);
+    for (let s = start; s !== END_OF_CHAIN && s !== FREE; s = table[s] ?? END_OF_CHAIN) {
+      if (out.length >= limit) throw new Error(NOT_XLS);
+      out.push(s);
+    }
     return out;
   };
   const readChain = (start: number): Uint8Array => {
-    const secs = chain(start, fat);
+    const secs = chain(start, fat, sectorCount);
     const out = new Uint8Array(secs.length * secSize);
     secs.forEach((s, i) => {
       if (!inFile(s)) throw new Error(NOT_XLS);
@@ -76,7 +109,8 @@ function readCfbStream(buf: Uint8Array, wanted: string[]): Uint8Array {
   let root: { start: number; size: number } | null = null;
   let found: { start: number; size: number } | null = null;
   for (let p = 0; p + 128 <= dir.length; p += 128) {
-    const nameLen = dv.getUint16(p + 0x40, true);
+    // The name field is 64 bytes whatever the length next to it says.
+    const nameLen = Math.min(64, dv.getUint16(p + 0x40, true));
     const type = dir[p + 0x42];
     let name = '';
     for (let i = 0; i + 2 < nameLen; i += 2) name += String.fromCharCode(dv.getUint16(p + i, true));
@@ -94,7 +128,7 @@ function readCfbStream(buf: Uint8Array, wanted: string[]): Uint8Array {
   const mfv = new DataView(miniFatBytes.buffer);
   const miniFat: number[] = [];
   for (let i = 0; i + 4 <= miniFatBytes.length; i += 4) miniFat.push(mfv.getUint32(i, true));
-  const secs = chain(found.start, miniFat);
+  const secs = chain(found.start, miniFat, Math.ceil(miniStream.length / miniSecSize));
   const out = new Uint8Array(secs.length * miniSecSize);
   secs.forEach((s, i) => {
     if ((s + 1) * miniSecSize > miniStream.length) throw new Error(NOT_XLS);
@@ -123,12 +157,15 @@ function rk(n: number): number {
  * NaN: every read checks.
  */
 class Cursor {
+  /** Offsets where a CONTINUE record's payload begins. A set: this is asked once per character. */
+  private breaks: ReadonlySet<number>;
   constructor(
     private data: Uint8Array,
-    /** Offsets where a CONTINUE record's payload begins. */
-    private breaks: number[],
+    breaks: readonly number[],
     public pos = 0,
-  ) {}
+  ) {
+    this.breaks = new Set(breaks);
+  }
   private need(n: number) {
     if (this.pos + n > this.data.length) throw new Error(NOT_XLS);
   }
@@ -149,7 +186,7 @@ class Cursor {
   chars(count: number, wide: boolean): string {
     let s = '';
     for (let i = 0; i < count; i++) {
-      if (i > 0 && this.breaks.includes(this.pos)) wide = (this.u8() & 1) === 1;
+      if (i > 0 && this.breaks.has(this.pos)) wide = (this.u8() & 1) === 1;
       s += String.fromCharCode(wide ? this.u16() : this.u8());
     }
     return s;
@@ -172,8 +209,10 @@ class Cursor {
  * than whatever the byte it tripped over had to say.
  */
 export function readXls(input: ArrayBuffer | Uint8Array): XlsSheet {
+  const buf = input instanceof Uint8Array ? input : new Uint8Array(input);
+  if (buf.byteLength > MAX_XLS_BYTES) throw new Error(XLS_TOO_BIG);
   try {
-    return readWorkbook(input instanceof Uint8Array ? input : new Uint8Array(input));
+    return readWorkbook(buf);
   } catch (err) {
     // A RangeError is a DataView read past the end: the same damaged file.
     if (err instanceof RangeError || (err instanceof Error && err.message === NOT_XLS)) {
@@ -190,7 +229,12 @@ function readWorkbook(buf: Uint8Array): XlsSheet {
   const sst: string[] = [];
   const sheetNames: string[] = [];
   const cells = new Map<number, Map<number, string | number | boolean>>();
+  let written = 0;
   const set = (row: number, col: number, val: string | number | boolean) => {
+    if (col >= MAX_COLS) throw new Error(NOT_XLS);
+    // Counted as they come, so a file packed with cells is refused at the
+    // limit and not after all of them are held in memory.
+    if (++written > MAX_CELLS) throw new Error(XLS_TOO_BIG);
     if (!cells.has(row)) cells.set(row, new Map());
     cells.get(row)!.set(col, val);
   };
@@ -279,12 +323,23 @@ function readWorkbook(buf: Uint8Array): XlsSheet {
     }
   }
 
-  const maxRow = Math.max(-1, ...cells.keys());
+  // Each row is as wide as its last cell, so the grid is sized before any of
+  // it is built: a sparse sheet is small on disk and can be huge laid out.
+  let maxRow = -1;
+  let total = 0;
+  const widths = new Map<number, number>();
+  for (const [r, line] of cells) {
+    let width = 0;
+    for (const c of line.keys()) if (c >= width) width = c + 1;
+    widths.set(r, width);
+    total += width;
+    if (r > maxRow) maxRow = r;
+  }
+  if (total > MAX_CELLS) throw new Error(XLS_TOO_BIG);
   const rows: XlsSheet['rows'] = [];
   for (let r = 0; r <= maxRow; r++) {
     const line = cells.get(r);
-    const width = line ? Math.max(...line.keys()) + 1 : 0;
-    rows.push(Array.from({ length: width }, (_, c) => line?.get(c) ?? null));
+    rows.push(Array.from({ length: widths.get(r) ?? 0 }, (_, c) => line?.get(c) ?? null));
   }
   return { name: sheetNames[0] ?? '', rows };
 }

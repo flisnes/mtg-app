@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { namedTokenIds, type CardBehavior, type DeckFormat, type OracleCard } from '@mtg/shared';
+import type { CardBehavior, DeckFormat, OracleCard } from '@mtg/shared';
 import { BracketPanel } from './BracketPanel.js';
 import { PlanPanel } from './PlanPanel.js';
 import { bracketReport, bracketSpeed, cleanGoals, SIM_MAX_TURN, type SimGoal } from '@mtg/sim';
@@ -21,8 +21,7 @@ import { AnalysisOverview } from './AnalysisOverview.js';
 import { HowWorked } from './HowWorked.js';
 import { changeLines, ModelChangeToast } from './ModelChangeToast.js';
 import { setCardBehavior } from '../db/dataAccess.js';
-import { buildSimDeck, type SimDeck } from '@mtg/sim';
-import { effectiveBehaviors } from '@mtg/sim';
+import { analysisTokenIds, assembleAnalysis, DEFAULT_KEEP, type KeepQuery, type SimDeck } from '@mtg/sim';
 import { useDefaults } from '../analysis/useDefaults.js';
 import { idleEngines, missedDrawCopies, modelQueue, type IdleEngines } from '@mtg/sim';
 import { deckBehaviorMap } from '../db/behaviors.js';
@@ -36,14 +35,13 @@ import {
   SPEND_POLICIES,
   TEMPO_POLICIES,
   defaultPolicy,
-  defaultSimOptions,
   type SimContribution,
   type SimPolicy,
   type SimResult,
   type SpendRun,
 } from '@mtg/sim';
 import { useSimulation } from '../analysis/useSimulation.js';
-import { DEFAULT_KEEP_RULE, MulliganPanel, type KeepRule } from './MulliganPanel.js';
+import { MulliganPanel } from './MulliganPanel.js';
 import { librarySize, type GroupRow } from '@mtg/sim';
 import { manaReport } from '@mtg/sim';
 import type { ManaFix } from '../deck/manaFixes.js';
@@ -123,15 +121,15 @@ function loadPolicy(deckId: string, format: DeckFormat | undefined): SimPolicy {
  */
 const keepKey = (deckId: string) => `sim-keep:${deckId}`;
 
-function loadKeepRule(deckId: string): KeepRule {
-  const saved = readJson(keepKey(deckId)) as Partial<KeepRule> | undefined;
-  if (!saved || typeof saved !== 'object') return DEFAULT_KEEP_RULE;
+function loadKeepRule(deckId: string): KeepQuery {
+  const saved = readJson(keepKey(deckId)) as Partial<KeepQuery> | undefined;
+  if (!saved || typeof saved !== 'object') return DEFAULT_KEEP;
   const n = (v: unknown, fallback: number) => (typeof v === 'number' && v >= 0 && v <= 7 ? Math.round(v) : fallback);
-  const min = n(saved.min, DEFAULT_KEEP_RULE.min);
+  const min = n(saved.min, DEFAULT_KEEP.min);
   return {
-    query: typeof saved.query === 'string' ? saved.query : DEFAULT_KEEP_RULE.query,
+    query: typeof saved.query === 'string' ? saved.query : DEFAULT_KEEP.query,
     min,
-    max: Math.max(min, n(saved.max, DEFAULT_KEEP_RULE.max)),
+    max: Math.max(min, n(saved.max, DEFAULT_KEEP.max)),
   };
 }
 
@@ -302,10 +300,10 @@ export function DeckAnalysis({
   const [onPlay, setOnPlay] = useState(true);
   // Lifted out of the panel because the fix panel answers the same report.
   const report = useMemo(() => manaReport(rows, librarySize(rows), format, { onPlay }), [rows, format, onPlay]);
-  const [keepRule, setKeepRule] = useState<KeepRule>(() => loadKeepRule(deckId));
+  const [keepRule, setKeepRule] = useState<KeepQuery>(() => loadKeepRule(deckId));
   // Best-effort writes: a private window with storage off still gets the
   // setting for this session; losing it on close beats refusing to change it.
-  const saveKeepRule = (next: KeepRule) => {
+  const saveKeepRule = (next: KeepQuery) => {
     setKeepRule(next);
     writeJson(keepKey(deckId), next);
   };
@@ -342,30 +340,18 @@ export function DeckAnalysis({
   // Plus the rules that ship for popular cards, for every card nobody in this
   // deck has written one for. Yours always win.
   const defaults = useDefaults();
-  const effective = useMemo(
-    () => effectiveBehaviors(rows.flatMap((r) => (r.oracle ? [r.oracle] : [])), behaviors, defaults),
-    [rows, behaviors, defaults],
-  );
   // The token cards rules name out of the card database (a Moloid, an
   // Everywhere). Until they load those rules make nothing, the floor side.
-  const tokenIds = useMemo(() => namedTokenIds(effective.behaviors.values()), [effective]);
-  const tokenOracles = useLiveQuery(() => (tokenIds.length > 0 ? getOracleCardsRaw(tokenIds) : new Map()), [tokenIds.join()]);
-  // A token found by name gets the shipped rule written for it too (a Treasure
-  // found by name still cracks), the same way the deck's own cards do.
-  const withTokens = useMemo(
-    () => (tokenOracles && tokenOracles.size > 0 ? effectiveBehaviors(tokenOracles.values() as Iterable<OracleCard>, effective.behaviors, defaults) : effective),
-    [effective, tokenOracles, defaults],
-  );
-  const simDeck = useMemo(
-    () => buildSimDeck(rows, withTokens.behaviors, keepRule.query, new Set([...effective.defaulted, ...withTokens.defaulted]), tokenOracles, goals, SIM_MAX_TURN, tags.resolve),
-    [rows, effective, withTokens, keepRule.query, tags, tokenOracles, goals],
+  const tokenIds = useMemo(() => analysisTokenIds({ rows, behaviors, defaults }), [rows, behaviors, defaults]);
+  const tokenOracles = useLiveQuery(() => (tokenIds.length > 0 ? getOracleCardsRaw(tokenIds) : new Map<string, OracleCard>()), [tokenIds.join()]);
+  // The deck and the settings every simulated number comes from, assembled by
+  // the function the golden suite builds its decks with (sim/analysisInput.ts).
+  const { deck: simDeck, opts: simOpts } = useMemo(
+    () => assembleAnalysis({ rows, behaviors, defaults, tokenOracles, keep: keepRule, goals, tags: tags.resolve, format, onPlay, settings: policy }),
+    [rows, behaviors, defaults, tokenOracles, keepRule, goals, tags, format, onPlay, policy],
   );
   // Taxes that land on you too, which the simulator does not apply.
   const staxNames = useMemo(() => simDeck.cards.filter((c) => c.stax && (c.copies > 0 || c.commander)).map((c) => c.name), [simDeck]);
-  const simOpts = useMemo(
-    () => ({ ...defaultSimOptions(format, onPlay), ...policy, keepMin: keepRule.min, keepMax: keepRule.max }),
-    [format, onPlay, policy, keepRule.min, keepRule.max],
-  );
   const sim = useSimulation(simDeck, simOpts);
   const simResult = sim.kind === 'done' ? sim.result : sim.kind === 'running' ? sim.previous : undefined;
   // What the Commander Brackets count in this deck (rebuild plan D1), read

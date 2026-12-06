@@ -14,27 +14,16 @@ import { describe, expect, test } from 'vitest';
 // A diff here is either a bug or a change in behavior, and either way it is
 // the thing to read before the numbers. A refactor that is meant to change
 // nothing must leave every file untouched.
+//
+// Every deck is assembled by the function the analysis page calls
+// (src/analysisInput.ts, through golden/assemble.ts), so the gate covers what
+// feeds the engine too: which rules play, which tokens load, what a seven is
+// kept on.
 import { readFileSync } from 'node:fs';
-import { compileBehavior, sanitizeCardBehavior, type CardBehavior } from '../../shared/src/behavior.js';
-import { buildSimDeck, type SimDeck } from '../src/simDeck.js';
-import { defaultSimOptions, QUICK_GAMES, simulate, traceGame, type SimOptions } from '../src/simulate.js';
-import { GOLDEN_DECKS, type GoldenDeck } from './golden/decks.js';
+import { QUICK_GAMES, simulate, traceGame } from '../src/simulate.js';
+import { assembleGolden } from './golden/assemble.js';
+import { GOLDEN_DECKS } from './golden/decks.js';
 import { renderTrace, stableJson } from './golden/render.js';
-
-const build = (d: GoldenDeck): { deck: SimDeck; opts: SimOptions } => {
-  const behaviors = new Map<string, CardBehavior>();
-  for (const [o, raw] of d.behaviors ?? []) {
-    // The app sanitizes before it builds, so the golden runs what a saved
-    // rule becomes. A rule that does not survive is a typo in the deck set,
-    // and a typo that silently compiled to nothing would snapshot nothing.
-    const clean = sanitizeCardBehavior(raw);
-    if (!clean || !compileBehavior(clean)) throw new Error(`${d.id}: the rule on ${o.name} does not survive sanitizing`);
-    behaviors.set(o.oracleId, clean);
-  }
-  const format = d.opts && 'format' in d.opts ? d.opts.format : 'commander';
-  const opts: SimOptions = { ...defaultSimOptions(format, true), games: QUICK_GAMES, ...d.opts };
-  return { deck: buildSimDeck(d.rows, behaviors, undefined, undefined, undefined, d.goals, opts.maxTurn), opts };
-};
 
 test('every golden deck has its own id and the seeds differ', () => {
   const ids = GOLDEN_DECKS.map((d) => d.id);
@@ -43,7 +32,7 @@ test('every golden deck has its own id and the seeds differ', () => {
 });
 
 describe.each(GOLDEN_DECKS)('$id', (d) => {
-  const { deck, opts } = build(d);
+  const { deck, opts } = assembleGolden(d);
 
   test(`result of ${QUICK_GAMES} games is byte-identical`, async () => {
     const r = simulate(deck, opts);

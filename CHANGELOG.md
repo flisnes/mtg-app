@@ -2,6 +2,11 @@
 
 Testers: the app shows an "Update now" banner when a new version is published.
 
+## 0.202.8
+
+- **Fixed: a damaged order file can no longer freeze the app.** Purchase import read the file you picked on the same thread that draws the screen, and believed whatever the file said about its own size. A broken .xls of 55 KB could hold the whole app for eleven seconds and take over a gigabyte of memory on the way. Order files are now read in the background with a ten second limit, the .xls reader checks every size against the file it actually has, and a file far too big to be an order (8 MB for .xls, 2 MB for CSV, 20 MB for PDF) is turned away before it is opened. A bad file gets a sentence in the import panel in about a tenth of a second and the app stays usable throughout; a PDF that will not parse gives up after 45 seconds. Real Cardmarket and CardTrader orders read as before. Stasis is a fine card and a poor import.
+- **Under the hood: the deck analysis and its reference suite deal from the same deck.** The analysis page and the tests that guard the simulator each put a deck together by hand (your rules over the shipped ones, token cards, the keep rule, goals, settings), in several places that could drift apart. There is now one assembly and both call it. The eighteen reference decks came out byte for byte the same, so no number on the analysis page moved, and a nineteenth deck built the way the page builds one now guards the assembly itself.
+
 ## 0.202.7
 
 - **Fixed: typing `mv>=` no longer empties the list for a keystroke.** A search term with `>=` or `<=` and no number after it yet (`mv>=`, `pow<=`) was read as a name search for "mv", so the list went blank between typing the operator and typing the number. In the card search it found exactly one card, Archon of the Triumvirate, for the "mv" in its name. A half-typed term now filters nothing until its value arrives, the way `o:` and `mv:` already did. The "matches N cards" note under a card rule's criteria got the same fix.

@@ -9,18 +9,8 @@ import { useKeySet } from '../../components/useKeySet.js';
 import { dayKeyOf, tsOfDayKey } from '../../price/history.js';
 import { fmtCents, fmtDate, plural } from '../../util/format.js';
 import { sha256Hex } from '../../util/sha256.js';
-import {
-  isCardmarketCsv,
-  isCardmarketPdf,
-  isCardtraderPdf,
-  isCardtraderSheet,
-  orderTotalCents,
-  parseCardmarketCsv,
-  parseCardmarketPdf,
-  parseCardtraderPdf,
-  parseCardtraderSheet,
-  type PurchaseOrder,
-} from './parse.js';
+import { orderTotalCents, type PurchaseOrder } from './parse.js';
+import { readOrder } from './readOrder.js';
 import { resolvePurchase, type ResolvedPurchaseLine } from './resolve.js';
 import { planPurchase, reviewOf, type LinePlan } from './plan.js';
 import { commitPurchase, type CommitLine } from './commit.js';
@@ -33,27 +23,6 @@ import type { ResolvedLine } from '../types.js';
 // acquisition corrected; the rest can be added. See plan.ts for the matching.
 
 const MARKET = { cardmarket: 'Cardmarket', cardtrader: 'CardTrader' } as const;
-
-async function readOrder(file: File): Promise<PurchaseOrder> {
-  const ext = file.name.toLowerCase().split('.').pop();
-  if (ext === 'pdf') {
-    const { pdfRows } = await import('./pdfText.js');
-    const rows = await pdfRows(await file.arrayBuffer());
-    if (isCardmarketPdf(rows)) return parseCardmarketPdf(rows);
-    if (isCardtraderPdf(rows)) return parseCardtraderPdf(rows);
-    throw new Error("This PDF isn't a Cardmarket purchase or a CardTrader packing slip");
-  }
-  if (ext === 'xls') {
-    const { readXls } = await import('./xls.js');
-    const sheet = readXls(await file.arrayBuffer());
-    if (isCardtraderSheet(sheet.rows)) return parseCardtraderSheet(sheet.name, sheet.rows);
-    throw new Error("This spreadsheet isn't a CardTrader order export");
-  }
-  if (ext === 'xlsx') throw new Error('Only the older .xls format can be read. CardTrader exports that one.');
-  const text = await file.text();
-  if (isCardmarketCsv(text)) return parseCardmarketCsv(text, file.name);
-  throw new Error("This file isn't a Cardmarket CSV, CardTrader XLS or either site's PDF");
-}
 
 /** The batch id an order's events share, stable across re-imports of it. */
 async function batchIdOf(order: PurchaseOrder): Promise<string> {

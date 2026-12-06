@@ -31,6 +31,9 @@ const fromPrewritten = (): Map<string, CardBehavior> => new Map(Object.entries(P
 /** Before the file lands, and if it never does: C5's set on its own. */
 export const PREWRITTEN_ONLY: ShippedDefaults = { behaviors: fromPrewritten(), idle: new Map() };
 
+/** Nothing ships: every card plays its own rule or the card database's reading. The rigs build on this. */
+export const NO_DEFAULTS: ShippedDefaults = { behaviors: new Map(), idle: new Map() };
+
 let pending: Promise<ShippedDefaults> | null = null;
 
 export function loadDefaults(): Promise<ShippedDefaults> {

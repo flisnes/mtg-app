@@ -21,6 +21,7 @@ export * from './coverage.js';
 export * from './bracket.js';
 export * from './goals.js';
 export * from './defaults.js';
+export * from './analysisInput.js';
 export * from './behaviorTemplates.js';
 export * from './trace.js';
 export * from './battlefield.js';

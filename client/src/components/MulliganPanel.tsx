@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import type { DeckFormat } from '@mtg/shared';
 import { useOracleTags } from '../cardDb/useOracleTags.js';
-import { librarySize, resolveGroup, type GroupRow } from '@mtg/sim';
+import { DEFAULT_KEEP, librarySize, resolveGroup, type GroupRow, type KeepQuery } from '@mtg/sim';
 import { HowWorked } from './HowWorked.js';
 import { KEEP_ANYTHING_AT, mulliganOutlook, type HandRow, type MulliganOutlook } from '@mtg/sim';
 import { plural } from '../util/format.js';
@@ -29,7 +29,8 @@ interface Preset {
 }
 
 const PRESETS: readonly Preset[] = [
-  { label: 'Lands', query: 'type:land', noun: 'land', many: 'lands', min: 2, max: 5, need: 3 },
+  // What every deck keeps on until its owner says otherwise, and what the simulator used to hard-code.
+  { label: 'Lands', ...DEFAULT_KEEP, noun: 'land', many: 'lands', need: 3 },
   { label: 'Mana sources', query: 'is:manasource', noun: 'source', many: 'sources', min: 2, max: 5, need: 3 },
   { label: 'Cheap spells', query: 'cmc<=2 -type:land', noun: 'cheap spell', many: 'cheap spells', min: 1, max: 7, need: 2 },
 ];
@@ -41,16 +42,6 @@ const MAX_IN_HAND = 7;
 /** Below this, a row is a hand you will not be dealt this decade. */
 const RARE = 0.005;
 
-
-/** The keep rule: which cards a seven is judged on, and how many of them it wants. */
-export interface KeepRule {
-  query: string;
-  min: number;
-  max: number;
-}
-
-/** What every deck keeps on until its owner says otherwise, and what the simulator used to hard-code. */
-export const DEFAULT_KEEP_RULE: KeepRule = { query: PRESETS[0]!.query, min: PRESETS[0]!.min, max: PRESETS[0]!.max };
 
 /**
  * The keep rule is lifted to the sheet because the simulator mulligans with it
@@ -67,8 +58,8 @@ export function MulliganPanel({
   rows: readonly GroupRow[];
   format: DeckFormat | undefined;
   onPlay: boolean;
-  rule: KeepRule;
-  onRule: (rule: KeepRule) => void;
+  rule: KeepQuery;
+  onRule: (rule: KeepQuery) => void;
 }) {
   // What `otag:` in the keep query resolves against.
   const tags = useOracleTags();

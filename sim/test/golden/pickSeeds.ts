@@ -6,9 +6,8 @@
 // seeds into decks.ts, then regenerate the snapshots with -u.
 //
 //   npx tsx sim/test/golden/pickSeeds.ts [deck-id ...]
-import { compileBehavior, sanitizeCardBehavior, type CardBehavior } from '../../../shared/src/behavior.js';
-import { buildSimDeck } from '../../src/simDeck.js';
-import { defaultSimOptions, QUICK_GAMES, traceGame, type SimOptions } from '../../src/simulate.js';
+import { traceGame } from '../../src/simulate.js';
+import { assembleGolden } from './assemble.js';
 import { GOLDEN_DECKS } from './decks.js';
 
 const SEEDS = 400;
@@ -16,15 +15,7 @@ const only = new Set(process.argv.slice(2));
 
 for (const d of GOLDEN_DECKS) {
   if (only.size && !only.has(d.id)) continue;
-  const behaviors = new Map<string, CardBehavior>();
-  for (const [o, raw] of d.behaviors ?? []) {
-    const clean = sanitizeCardBehavior(raw);
-    if (!clean || !compileBehavior(clean)) throw new Error(`${d.id}: ${o.name}`);
-    behaviors.set(o.oracleId, clean);
-  }
-  const format = d.opts && 'format' in d.opts ? d.opts.format : 'commander';
-  const opts: SimOptions = { ...defaultSimOptions(format, true), games: QUICK_GAMES, ...d.opts };
-  const deck = buildSimDeck(d.rows, behaviors, undefined, undefined, undefined, d.goals, opts.maxTurn);
+  const { deck, opts } = assembleGolden(d);
   const names = [...new Set(deck.cards.map((c) => c.name))].sort((a, b) => b.length - a.length);
   const shape = (text: string) => {
     let s = text;

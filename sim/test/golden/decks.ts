@@ -14,9 +14,11 @@
 import type { OracleCard } from '../../../shared/src/card.js';
 import { FETCH_BASIC_ONLY, MANA_ONE_SHOT, MANA_TAPPED, MANA_UNKNOWN } from '../../../shared/src/card.js';
 import type { CardBehavior } from '../../../shared/src/behavior.js';
+import { DEFAULT_KEEP, type KeepQuery } from '../../src/analysisInput.js';
 import type { SimGoal } from '../../src/goals.js';
 import type { DeckRow } from '../../src/simDeck.js';
 import type { SimOptions } from '../../src/simConfig.js';
+import { card as rig, tokenCards } from '../fixtures/rigCards.js';
 
 export interface GoldenDeck {
   /** The snapshot file stem. */
@@ -24,7 +26,19 @@ export interface GoldenDeck {
   /** What the deck is for, one line. */
   note: string;
   rows: DeckRow[];
+  /** The owner's rules: what the page reads out of the deck's saved behaviors. */
   behaviors?: [OracleCard, CardBehavior][];
+  /**
+   * Merge the rules the app ships (edhDefaults.json and the hand-picked set)
+   * under the deck's own, as the page does. Off for the synthetic decks: their
+   * card names are borrowed and their rules are their own, and a review of the
+   * real Sol Ring should not move a snapshot about the credit accounting.
+   */
+  shipped?: boolean;
+  /** The card database a rule's named token is looked up in. */
+  tokens?: readonly OracleCard[];
+  /** The Opening hand keep rule. Absent keeps on lands, two to five, as the engine does unasked. */
+  keep?: KeepQuery;
   goals?: SimGoal[];
   /** Over the Commander defaults at 2,000 games. */
   opts?: Partial<SimOptions>;
@@ -643,5 +657,55 @@ const deck = (d: GoldenDeck) => GOLDEN_DECKS.push(d);
     ],
     opts: { format: undefined, onPlay: false, opponents: 0, combat: 'all' },
     seeds: [327, 62, 313],
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 18. The page's own road. Real card rows out of a pipeline build, the rules
+//     the app ships merged under two the owner wrote, token cards looked up
+//     by id, the default keep query, a plan, a sideboard nobody is dealt.
+//     The decks above pin the engine; this one pins what feeds it. A
+//     review of the shipped rules that touches one of these cards moves this
+//     snapshot and only this one, which is the point: accept it with -u in
+//     the commit that changes the rule.
+//
+//     It is also the deck to put in front of the analysis page when the two
+//     have to be shown to agree: seed these rows, rules and goals, and the
+//     page's first two thousand games are page.result.jsonc.
+// ---------------------------------------------------------------------------
+{
+  const r = (quantity: number, name: string): DeckRow => ({ quantity, board: 'main', oracle: rig(name) });
+  deck({
+    id: 'page',
+    note: 'analysisInput: The Necrobloom over real card rows, shipped rules under two of the owner\'s, an Everywhere and a Moloid out of the card database, the default keep query, a plan, the table as the app ships it',
+    rows: [
+      r(9, 'Forest'), r(8, 'Swamp'), r(4, 'Plains'),
+      r(1, 'Command Tower'), r(1, 'Exotic Orchard'), r(1, 'Path of Ancestry'), r(1, 'Jungle Hollow'), r(1, 'Blossoming Sands'), r(1, 'Scoured Barrens'),
+      r(1, 'Tranquil Thicket'), r(1, 'Dakmor Salvage'), r(1, "Rogue's Passage"),
+      r(2, 'Field of the Dead'), r(1, 'Reliquary Tower'), r(2, 'Temple of the False God'), r(2, 'War Room'),
+      r(2, 'Bala Ged Recovery // Bala Ged Sanctuary'),
+      r(1, 'Mox Opal'), r(3, 'Mind Stone'), r(2, 'Exploration'), r(4, 'Wood Elves'), r(2, "Karametra's Acolyte"),
+      r(3, 'Blood Artist'), r(3, 'Viscera Seer'), r(2, 'Bitterblossom'), r(3, 'Gray Merchant of Asphodel'), r(1, 'Erebos, God of the Dead'), r(2, 'Phyrexian Obliterator'),
+      r(3, 'Overlord of the Hauntwoods'), r(2, 'Mole Man, Moloid Master'), r(1, 'Six'), r(2, 'Life from the Loam'), r(2, 'Golgari Grave-Troll'), r(3, 'Mulch'), r(3, 'Harmonize'),
+      r(3, 'Kitchen Finks'), r(3, 'Watchwolf'), r(3, 'Wall of Omens'), r(2, 'Leatherback Baloth'), r(2, 'Grizzly Bears'), r(2, 'Colossal Dreadmaw'), r(1, 'Trash Panda'), r(1, 'Birthing Pod'), r(1, 'Ornithopter'),
+      cmd(rig('The Necrobloom')),
+      // On the page every slot of the deck comes through, the sideboard too.
+      { quantity: 2, board: 'side', oracle: rig('Counterspell') },
+    ],
+    behaviors: [
+      // Over the shipped rule, which also drains off the opponents' creatures.
+      [rig('Blood Artist'), b({ on: 'dies', q: 't:creature', steps: [{ op: 'damage', x: n(1) }, { op: 'gainlife', x: n(1) }] })],
+      // A card nothing ships for.
+      [rig('Wood Elves'), b({ on: 'etb', steps: [{ op: 'move', x: n(1), from: 'library', to: 'battlefield', q: 't:forest' }] })],
+    ],
+    shipped: true,
+    tokens: tokenCards,
+    keep: DEFAULT_KEEP,
+    goals: [
+      { id: 'lands4', turn: 4, terms: [{ kind: 'inPlay', n: 4, q: 't:land' }] },
+      { id: 'cmdr5', turn: 5, terms: [{ kind: 'commander', n: 1 }] },
+      { id: 'overlord', turn: 8, terms: [{ kind: 'cast', n: 1, q: 'overlord' }] },
+    ],
+    seeds: [5, 271, 75],
   });
 }

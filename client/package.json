@@ -1,6 +1,6 @@
 {
   "name": "@mtg/client",
-  "version": "0.202.7",
+  "version": "0.202.8",
   "private": true,
   "type": "module",
   "scripts": {

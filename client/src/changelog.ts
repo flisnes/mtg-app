@@ -32,6 +32,15 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_RECENT: ChangelogEntry[] = [
   {
+    version: '0.202.8',
+    changes: [
+      {
+        kind: 'fixed',
+        text: 'A damaged Cardmarket or CardTrader order file can no longer freeze the app. Order files are read in the background, and a bad one gets a short message.',
+      },
+    ],
+  },
+  {
     version: '0.202.7',
     changes: [
       {

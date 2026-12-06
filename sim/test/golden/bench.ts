@@ -4,22 +4,16 @@
 // the median reported, because the first run of anything is the JIT's.
 //
 //   npx tsx sim/test/golden/bench.ts
-import { compileBehavior, sanitizeCardBehavior, type CardBehavior } from '../../../shared/src/behavior.js';
-import { buildSimDeck } from '../../src/simDeck.js';
-import { DEFAULT_GAMES, defaultSimOptions, simulate, type SimOptions } from '../../src/simulate.js';
+import { DEFAULT_GAMES, simulate, type SimOptions } from '../../src/simulate.js';
+import { assembleGolden } from './assemble.js';
 import { GOLDEN_DECKS } from './decks.js';
 
 const RUNS = 5;
 for (const id of ['plain', 'credit']) {
   const d = GOLDEN_DECKS.find((x) => x.id === id)!;
-  const behaviors = new Map<string, CardBehavior>();
-  for (const [o, raw] of d.behaviors ?? []) {
-    const clean = sanitizeCardBehavior(raw);
-    if (!clean || !compileBehavior(clean)) throw new Error(`${d.id}: ${o.name}`);
-    behaviors.set(o.oracleId, clean);
-  }
-  const opts: SimOptions = { ...defaultSimOptions('commander', true), ...d.opts, games: DEFAULT_GAMES };
-  const deck = buildSimDeck(d.rows, behaviors, undefined, undefined, undefined, d.goals, opts.maxTurn);
+  const run = assembleGolden(d);
+  const deck = run.deck;
+  const opts: SimOptions = { ...run.opts, games: DEFAULT_GAMES };
   simulate(deck, { ...opts, games: 2000 });
   const times: number[] = [];
   for (let i = 0; i < RUNS; i++) {

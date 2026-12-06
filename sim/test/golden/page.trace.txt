@@ -1,0 +1,543 @@
+analysisInput: The Necrobloom over real card rows, shipped rules under two of the owner's, an Everywhere and a Moloid out of the card database, the default keep query, a plan, the table as the app ships it
+
+=== seed 5 | mulligans 1 ===
+opener: Bitterblossom, Gray Merchant of Asphodel, Life from the Loam, Path of Ancestry, Plains, Swamp, Wood Elves
+--- turn 1 | available 0 | spent 0 | damage 0
+  note   On the play, so no draw this turn
+  land   Plays Path of Ancestry (enters tapped) over Swamp, Plains
+  mana   No mana available
+  note   Opponent 1 draws and casts a creature (mana value 1)
+  note   Opponent 2 draws and casts a spell (mana value 1)
+  note   Opponent 3 draws and casts a spell (mana value 1)
+  board  lands: 1 Path of Ancestry
+         permanents: -
+         hand: 1 Bitterblossom, 1 Gray Merchant of Asphodel, 1 Life from the Loam, 1 Plains, 1 Swamp, 1 The Necrobloom, 1 Wood Elves
+         graveyard: - | exile: -
+         opponents: 1 / 0 / 0
+--- turn 2 | available 2 | spent 2 | damage 0
+  draw   Draws Dakmor Salvage
+  land   Plays Plains over Swamp, Dakmor Salvage
+  mana   2 mana untapped: Path of Ancestry ({W/U/B/R/G}), Plains ({W})
+  cast   Casts Life from the Loam {1}{G}
+         > Path of Ancestry taps for {G}
+         > Plains taps for generic
+  effect Life from the Loam resolves
+  note   Opponent 1 draws and casts a creature (mana value 1)
+  note   Opponent 2 draws and casts a spell (mana value 2) and a spell (mana value 2)
+  note   Opponent 3 draws and casts a spell (mana value 1)
+  board  lands: 1 Path of Ancestry, 1 Plains
+         permanents: -
+         hand: 1 Bitterblossom, 1 Dakmor Salvage, 1 Gray Merchant of Asphodel, 1 Swamp, 1 The Necrobloom, 1 Wood Elves
+         graveyard: 1 Life from the Loam | exile: -
+         opponents: 2 / 0 / 0
+--- turn 3 | available 3 | spent 3 | damage 0
+  draw   Dredges back Life from the Loam (dredge 3, milling Viscera Seer, Forest, War Room) instead of drawing
+  land   Plays Swamp over Dakmor Salvage
+  mana   3 mana untapped: Path of Ancestry ({W/U/B/R/G}), Plains ({W}), Swamp ({B})
+  cast   Casts Wood Elves {2}{G} (ramp first)
+         > Path of Ancestry taps for {G}
+         > Plains taps for generic
+         > Swamp taps for generic
+  effect Wood Elves moves Forest to the battlefield
+  note   Plan reached: 4 cards matching t:land on the battlefield, by turn 4
+  note   Opponent 1 draws and casts a spell (mana value 2) and a spell (mana value 3)
+  note   Opponent 2 draws and casts a creature (mana value 2) and a creature (mana value 3)
+  note   Opponent 3 draws and casts a spell (mana value 1)
+  board  lands: 1 Forest, 1 Path of Ancestry, 1 Plains, 1 Swamp
+         permanents: 1 Wood Elves
+         hand: 1 Bitterblossom, 1 Dakmor Salvage, 1 Gray Merchant of Asphodel, 1 Life from the Loam, 1 The Necrobloom
+         graveyard: 1 Forest, 1 Viscera Seer, 1 War Room | exile: -
+         opponents: 2 / 2 / 0
+--- turn 4 | available 5 | spent 4 | damage 0
+  draw   Draws Mind Stone
+  land   Plays Dakmor Salvage (enters tapped)
+  mana   4 mana untapped: Path of Ancestry ({W/U/B/R/G}), Plains ({W}), Swamp ({B}), Forest ({G})
+  cast   Casts Mind Stone {2} (ramp first)
+         > Plains taps for generic
+         > Swamp taps for generic
+  mana   Mind Stone will add 1 {C} this turn
+  effect Mind Stone has an ability, used when the turn has the mana spare
+  cast   Casts Life from the Loam {1}{G}
+         > Path of Ancestry taps for {G}
+         > Forest taps for generic
+  effect Life from the Loam moves Forest, War Room to your hand
+  note   Stops with 1 mana up: nothing left in hand costs 1 or less
+  note   Opponent 1 draws and casts a creature (mana value 4)
+  note   Opponent 2 draws and casts a creature (mana value 3)
+  note   Opponent 3 draws and casts a spell (mana value 1) and a spell (mana value 2)
+  board  lands: 1 Dakmor Salvage, 1 Forest, 1 Path of Ancestry, 1 Plains, 1 Swamp
+         permanents: 1 Mind Stone, 1 Wood Elves
+         hand: 1 Bitterblossom, 1 Forest, 1 Gray Merchant of Asphodel, 1 The Necrobloom, 1 War Room
+         graveyard: 1 Life from the Loam, 1 Viscera Seer | exile: -
+         opponents: 3 / 3 / 0
+--- turn 5 | available 7 | spent 7 | damage 2
+  draw   Dredges back Life from the Loam (dredge 3, milling Mox Opal, Ornithopter, Wood Elves) instead of drawing
+  land   Plays Forest over War Room
+  mana   7 mana untapped: Path of Ancestry ({W/U/B/R/G}), Plains ({W}), Swamp ({B}), Forest ({G}), Dakmor Salvage ({B}), Mind Stone ({C}), Forest ({G})
+  cast   Casts Gray Merchant of Asphodel {3}{B}{B}
+         > Plains taps for generic
+         > Swamp taps for {B}
+         > Forest taps for generic
+         > Dakmor Salvage taps for {B}
+         > Mind Stone taps for generic
+  effect Gray Merchant of Asphodel deals 2 damage, gains 2 life
+  cast   Casts Bitterblossom {1}{B}
+         > Path of Ancestry taps for {B}
+         > Forest taps for generic
+  effect Bitterblossom will fire every upkeep from next turn
+  note   Opponent 1 draws and casts a creature (mana value 3) and a creature (mana value 3)
+  note   Opponent 2 draws and casts a spell (mana value 4)
+  note   Opponent 3 draws and casts a spell (mana value 1)
+  note   Life total 42 (+2 this turn)
+  board  lands: 1 Dakmor Salvage, 2 Forest, 1 Path of Ancestry, 1 Plains, 1 Swamp
+         permanents: 1 Bitterblossom, 1 Gray Merchant of Asphodel, 1 Mind Stone, 1 Wood Elves
+         hand: 1 Life from the Loam, 1 The Necrobloom, 1 War Room
+         graveyard: 1 Mox Opal, 1 Ornithopter, 1 Viscera Seer, 1 Wood Elves | exile: -
+         opponents: 5 / 3 / 0
+--- turn 6 | available 7 | spent 7 | damage 0
+  effect Upkeep: Bitterblossom loses 1 life, creates 1 1/1 Creature token
+  draw   Draws Swamp
+  land   Plays War Room over Swamp
+  mana   8 mana untapped: Path of Ancestry ({W/U/B/R/G}), Plains ({W}), Swamp ({B}), Forest ({G}), Dakmor Salvage ({B}), Mind Stone ({C}), Forest ({G}), War Room ({C})
+  cast   Casts The Necrobloom {1}{W}{B}{G}
+         > Plains taps for {W}
+         > Swamp taps for {B}
+         > Forest taps for {G}
+         > Dakmor Salvage taps for generic
+  effect The Necrobloom is watching, and fires when it sees what it is waiting for
+  cast   Casts Life from the Loam {1}{G}
+         > Path of Ancestry taps for {G}
+         > Forest taps for generic
+  effect Life from the Loam resolves
+  cast   Activates Mind Stone: {1}, {T}, sacrifice it
+         > War Room taps for generic
+  effect Mind Stone draws Life from the Loam (dredge 3, milling Watchwolf, Mulch, Phyrexian Obliterator)
+  note   Plan reached: your commander cast, by turn 5
+  note   Opponent 1 draws and casts a spell (mana value 2) and a creature (mana value 4)
+  note   Opponent 2 draws and casts a spell (mana value 6)
+  note   Opponent 3 draws and casts a creature (mana value 1)
+  note   Life total 41 (-1 this turn)
+  board  lands: 1 Dakmor Salvage, 2 Forest, 1 Path of Ancestry, 1 Plains, 1 Swamp, 1 War Room
+         permanents: 1 1/1 Creature token, 1 Bitterblossom, 1 Gray Merchant of Asphodel, 1 The Necrobloom, 1 Wood Elves
+         hand: 1 Life from the Loam, 1 Swamp
+         graveyard: 1 Mind Stone, 1 Mox Opal, 1 Mulch, 1 Ornithopter, 1 Phyrexian Obliterator, 1 Viscera Seer, 1 Watchwolf, 1 Wood Elves | exile: -
+         opponents: 6 / 3 / 1
+--- turn 7 | available 7 | spent 6 | damage 0
+  effect Upkeep: Bitterblossom loses 1 life, creates 1 1/1 Creature token
+  draw   Draws Exploration
+  land   Plays Swamp
+  effect The Necrobloom creates 1 0/1 Creature token
+  mana   8 mana untapped: Path of Ancestry ({W/U/B/R/G}), Plains ({W}), Swamp ({B}), Forest ({G}), Dakmor Salvage ({B}), War Room ({C}), Forest ({G}), Swamp ({B})
+  cast   Casts Life from the Loam {1}{G}
+         > Plains taps for generic
+         > Forest taps for {G}
+  effect Life from the Loam resolves
+  cast   Casts Exploration {G}
+         > Path of Ancestry taps for {G}
+  mana   1 extra land drop every turn, from next turn
+  cast   Activates War Room: {3}, {T}, pay 3 life
+         > Swamp taps for generic
+         > Dakmor Salvage taps for generic
+         > Forest taps for generic
+  effect War Room draws Life from the Loam (dredge 3, milling Swamp, Wood Elves, Viscera Seer)
+  note   Stops with 1 mana up: nothing left in hand costs 1 or less
+  note   Opponent 1 draws and casts a spell (mana value 6) and a spell (mana value 2)
+  note   Opponent 2 draws and casts a spell (mana value 1)
+  note   Opponent 3 draws and casts a spell (mana value 7) and a spell (mana value 7)
+  note   Life total 37 (-4 this turn)
+  board  lands: 1 Dakmor Salvage, 2 Forest, 1 Path of Ancestry, 1 Plains, 2 Swamp, 1 War Room
+         permanents: 1 0/1 Creature token, 2 1/1 Creature token, 1 Bitterblossom, 1 Exploration, 1 Gray Merchant of Asphodel, 1 The Necrobloom, 1 Wood Elves
+         hand: 1 Life from the Loam
+         graveyard: 1 Mind Stone, 1 Mox Opal, 1 Mulch, 1 Ornithopter, 1 Phyrexian Obliterator, 1 Swamp, 2 Viscera Seer, 1 Watchwolf, 2 Wood Elves | exile: -
+         opponents: 6 / 3 / 1
+--- turn 8 | available 8 | spent 7 | damage 0
+  effect Upkeep: Bitterblossom loses 1 life, creates 1 1/1 Creature token
+  draw   Dredges back Swamp (dredge 2, milling Overlord of the Hauntwoods, Wall of Omens) instead of drawing
+  land   Plays Swamp
+  effect The Necrobloom creates 1 0/1 Creature token
+  mana   9 mana untapped: Path of Ancestry ({W/U/B/R/G}), Plains ({W}), Swamp ({B}), Forest ({G}), Dakmor Salvage ({B}), War Room ({C}), Forest ({G}), Swamp ({B}), Swamp ({B})
+  cast   Casts Life from the Loam {1}{G}
+         > Plains taps for generic
+         > Forest taps for {G}
+  effect Life from the Loam resolves
+  cast   Activates War Room: {3}, {T}, pay 3 life
+         > Swamp taps for generic
+         > Dakmor Salvage taps for generic
+         > Forest taps for generic
+  effect War Room draws Life from the Loam (dredge 3, milling Kitchen Finks, Swamp, Golgari Grave-Troll)
+  cast   Casts Life from the Loam {1}{G}
+         > Path of Ancestry taps for {G}
+         > Swamp taps for generic
+  effect Life from the Loam moves Swamp to your hand
+  note   Stops with 1 mana up and no spell in hand
+  note   Opponent 1 draws and casts a spell (mana value 7) and a creature (mana value 2)
+  note   Opponent 2 draws and casts a creature (mana value 6) and a spell (mana value 7)
+  note   Opponent 3 draws and casts a creature (mana value 1)
+  note   Life total 33 (-4 this turn)
+  board  lands: 1 Dakmor Salvage, 2 Forest, 1 Path of Ancestry, 1 Plains, 3 Swamp, 1 War Room
+         permanents: 2 0/1 Creature token, 3 1/1 Creature token, 1 Bitterblossom, 1 Exploration, 1 Gray Merchant of Asphodel, 1 The Necrobloom, 1 Wood Elves
+         hand: 1 Swamp
+         graveyard: 1 Golgari Grave-Troll, 1 Kitchen Finks, 1 Life from the Loam, 1 Mind Stone, 1 Mox Opal, 1 Mulch, 1 Ornithopter, 1 Overlord of the Hauntwoods, 1 Phyrexian Obliterator, 2 Viscera Seer, 1 Wall of Omens, 1 Watchwolf, 2 Wood Elves | exile: -
+         opponents: 7 / 4 / 2
+
+=== seed 271 | mulligans 0 ===
+opener: Bala Ged Recovery // Bala Ged Sanctuary, Forest, Grizzly Bears, Karametra's Acolyte, Mind Stone, Swamp, Viscera Seer
+--- turn 1 | available 1 | spent 1 | damage 0
+  note   On the play, so no draw this turn
+  land   Plays Swamp over Forest, Bala Ged Recovery // Bala Ged Sanctuary
+  mana   1 mana untapped: Swamp ({B})
+  cast   Casts Viscera Seer {B}
+         > Swamp taps for {B}
+  effect Viscera Seer has an ability, used when the turn has the mana spare
+  note   Opponent 1 draws and casts a creature (mana value 1)
+  note   Opponent 2 draws and casts a spell (mana value 1)
+  note   Opponent 3 draws and casts a spell (mana value 1)
+  board  lands: 1 Swamp
+         permanents: 1 Viscera Seer
+         hand: 1 Bala Ged Recovery // Bala Ged Sanctuary, 1 Forest, 1 Grizzly Bears, 1 Karametra's Acolyte, 1 Mind Stone, 1 The Necrobloom
+         graveyard: - | exile: -
+         opponents: 1 / 0 / 0
+--- turn 2 | available 3 | spent 2 | damage 0
+  draw   Draws Field of the Dead
+  land   Plays Forest over Bala Ged Recovery // Bala Ged Sanctuary, Field of the Dead
+  mana   2 mana untapped: Swamp ({B}), Forest ({G})
+  cast   Casts Mind Stone {2} (ramp first)
+         > Swamp taps for generic
+         > Forest taps for generic
+  mana   Mind Stone will add 1 {C} this turn
+  effect Mind Stone has an ability, used when the turn has the mana spare
+  note   Stops with 1 mana up: nothing left in hand costs 1 or less
+  note   Opponent 1 draws and casts a spell (mana value 1)
+  note   Opponent 2 draws and casts a creature (mana value 1)
+  note   Opponent 3 draws and casts a spell (mana value 2)
+  board  lands: 1 Forest, 1 Swamp
+         permanents: 1 Mind Stone, 1 Viscera Seer
+         hand: 1 Bala Ged Recovery // Bala Ged Sanctuary, 1 Field of the Dead, 1 Grizzly Bears, 1 Karametra's Acolyte, 1 The Necrobloom
+         graveyard: - | exile: -
+         opponents: 1 / 1 / 0
+--- turn 3 | available 3 | spent 0 | damage 0
+  draw   Draws Leatherback Baloth
+  land   Plays Field of the Dead (enters tapped) over Bala Ged Recovery // Bala Ged Sanctuary
+  mana   3 mana untapped: Swamp ({B}), Forest ({G}), Mind Stone ({C})
+  note   Stops: Leatherback Baloth {G}{G}{G} is not payable in these colours
+  note   Opponent 1 draws and casts a creature (mana value 1)
+  note   Opponent 2 draws and casts a creature (mana value 2) and a creature (mana value 2)
+  note   Opponent 3 draws and casts a creature (mana value 1)
+  board  lands: 1 Field of the Dead, 1 Forest, 1 Swamp
+         permanents: 1 Mind Stone, 1 Viscera Seer
+         hand: 1 Bala Ged Recovery // Bala Ged Sanctuary, 1 Grizzly Bears, 1 Karametra's Acolyte, 1 Leatherback Baloth, 1 The Necrobloom
+         graveyard: - | exile: -
+         opponents: 2 / 3 / 1
+--- turn 4 | available 4 | spent 4 | damage 0
+  draw   Draws Wall of Omens
+  land   Plays Bala Ged Recovery // Bala Ged Sanctuary (enters tapped)
+  mana   4 mana untapped: Swamp ({B}), Forest ({G}), Mind Stone ({C}), Field of the Dead ({C})
+  cast   Casts Karametra's Acolyte {3}{G} (ramp first)
+         > Swamp taps for generic
+         > Forest taps for {G}
+         > Mind Stone taps for generic
+         > Field of the Dead taps for generic
+  mana   Karametra's Acolyte will tap for mana from next turn, as its rule says
+  effect Karametra's Acolyte resolves
+  note   Plan reached: 4 cards matching t:land on the battlefield, by turn 4
+  note   Opponent 1 draws and casts a creature (mana value 4)
+  note   Opponent 2 draws and casts a creature (mana value 4) and a spell (mana value 4)
+  note   Opponent 3 draws and casts a creature (mana value 4) and a spell (mana value 3)
+  board  lands: 1 Bala Ged Recovery // Bala Ged Sanctuary, 1 Field of the Dead, 1 Forest, 1 Swamp
+         permanents: 1 Karametra's Acolyte, 1 Mind Stone, 1 Viscera Seer
+         hand: 1 Grizzly Bears, 1 Leatherback Baloth, 1 The Necrobloom, 1 Wall of Omens
+         graveyard: - | exile: -
+         opponents: 3 / 4 / 2
+--- turn 5 | available 7 | spent 6 | damage 0
+  draw   Draws Trash Panda
+  land   No land to play
+  mana   7 mana untapped: Swamp ({B}), Forest ({G}), Mind Stone ({C}), Field of the Dead ({C}), Bala Ged Recovery // Bala Ged Sanctuary ({G}), Karametra's Acolyte ({G}), Karametra's Acolyte ({G})
+  cast   Casts Trash Panda {4}{B}{G}
+         > Swamp taps for {B}
+         > Forest taps for {G}
+         > Mind Stone taps for generic
+         > Field of the Dead taps for generic
+         > Bala Ged Recovery // Bala Ged Sanctuary taps for generic
+         > Karametra's Acolyte taps for generic
+  note   Stops with 1 mana up: nothing left in hand costs 1 or less
+  note   Opponent 1 draws and casts a spell (mana value 3)
+  note   Opponent 2 draws and casts a creature (mana value 2) and a creature (mana value 2)
+  note   Opponent 3 draws and casts a spell (mana value 2) and a spell (mana value 2)
+  board  lands: 1 Bala Ged Recovery // Bala Ged Sanctuary, 1 Field of the Dead, 1 Forest, 1 Swamp
+         permanents: 1 Karametra's Acolyte, 1 Mind Stone, 1 Trash Panda, 1 Viscera Seer
+         hand: 1 Grizzly Bears, 1 Leatherback Baloth, 1 The Necrobloom, 1 Wall of Omens
+         graveyard: - | exile: -
+         opponents: 3 / 6 / 2
+--- turn 6 | available 8 | spent 8 | damage 0
+  draw   Draws Overlord of the Hauntwoods
+  land   No land to play
+  mana   8 mana untapped: Swamp ({B}), Forest ({G}), Mind Stone ({C}), Field of the Dead ({C}), Bala Ged Recovery // Bala Ged Sanctuary ({G}), Karametra's Acolyte ({G}), Karametra's Acolyte ({G}), Karametra's Acolyte ({G})
+  cast   Casts Overlord of the Hauntwoods {3}{G}{G}
+         > Swamp taps for generic
+         > Mind Stone taps for generic
+         > Field of the Dead taps for generic
+         > Karametra's Acolyte taps for {G}
+         > Karametra's Acolyte taps for {G}
+  effect Overlord of the Hauntwoods creates 1 Everywhere
+  cast   Casts Leatherback Baloth {G}{G}{G}
+         > Forest taps for {G}
+         > Bala Ged Recovery // Bala Ged Sanctuary taps for {G}
+         > Karametra's Acolyte taps for {G}
+  note   Plan reached: 1 card matching overlord cast or played, by turn 8
+  note   Opponent 1 draws and casts a spell (mana value 6)
+  note   Opponent 2 draws and casts a creature (mana value 2)
+  note   Opponent 3 draws and casts a spell (mana value 3) and a creature (mana value 6)
+  board  lands: 1 Bala Ged Recovery // Bala Ged Sanctuary, 1 Everywhere, 1 Field of the Dead, 1 Forest, 1 Swamp
+         permanents: 1 Karametra's Acolyte, 1 Leatherback Baloth, 1 Mind Stone, 1 Overlord of the Hauntwoods, 1 Trash Panda, 1 Viscera Seer
+         hand: 1 Grizzly Bears, 1 The Necrobloom, 1 Wall of Omens
+         graveyard: - | exile: -
+         opponents: 3 / 7 / 3
+--- turn 7 | available 14 | spent 14 | damage 6
+  draw   Draws Harmonize
+  land   No land to play
+  mana   14 mana untapped: Swamp ({B}), Forest ({G}), Mind Stone ({C}), Field of the Dead ({C}), Bala Ged Recovery // Bala Ged Sanctuary ({G}), Karametra's Acolyte ({G}), Karametra's Acolyte ({G}), Karametra's Acolyte ({G}), Karametra's Acolyte ({G}), Karametra's Acolyte ({G}), Karametra's Acolyte ({G}), Karametra's Acolyte ({G}), Karametra's Acolyte ({G}), Everywhere ({W/U/B/R/G})
+  cast   Casts Harmonize {2}{G}{G}
+         > Mind Stone taps for generic
+         > Field of the Dead taps for generic
+         > Karametra's Acolyte taps for {G}
+         > Karametra's Acolyte taps for {G}
+  effect Harmonize draws Kitchen Finks, Harmonize, Mulch
+  cast   Casts Harmonize {2}{G}{G}
+         > Forest taps for {G}
+         > Bala Ged Recovery // Bala Ged Sanctuary taps for {G}
+         > Karametra's Acolyte taps for generic
+         > Karametra's Acolyte taps for generic
+  effect Harmonize draws Erebos, God of the Dead, Dakmor Salvage, Exploration
+  cast   Casts Erebos, God of the Dead {3}{B}
+         > Swamp taps for {B}
+         > Karametra's Acolyte taps for generic
+         > Karametra's Acolyte taps for generic
+         > Karametra's Acolyte taps for generic
+  effect Erebos, God of the Dead has an ability, used when the turn has the mana spare
+  cast   Casts Wall of Omens {1}{W}
+         > Karametra's Acolyte taps for generic
+         > Everywhere taps for {W}
+  effect Wall of Omens draws Mox Opal
+  effect Attacks with 1 creature for 6
+  effect Attacks with Overlord of the Hauntwoods: creates 1 Everywhere
+  note   Opponent 1 draws and casts a creature (mana value 6) and a spell (mana value 3)
+  note   Opponent 2 draws and casts a creature (mana value 3) and a spell (mana value 4)
+  note   Opponent 3 draws and casts a creature (mana value 5) and a creature (mana value 6)
+  board  lands: 1 Bala Ged Recovery // Bala Ged Sanctuary, 2 Everywhere, 1 Field of the Dead, 1 Forest, 1 Swamp
+         permanents: 1 Erebos, God of the Dead, 1 Karametra's Acolyte, 1 Leatherback Baloth, 1 Mind Stone, 1 Overlord of the Hauntwoods, 1 Trash Panda, 1 Viscera Seer, 1 Wall of Omens
+         hand: 1 Dakmor Salvage, 1 Exploration, 1 Grizzly Bears, 1 Kitchen Finks, 1 Mox Opal, 1 Mulch, 1 The Necrobloom
+         graveyard: 2 Harmonize | exile: -
+         opponents: 4 / 8 / 5
+--- turn 8 | available 14 | spent 13 | damage 6
+  draw   Draws Plains
+  land   Plays Dakmor Salvage (enters tapped) over Plains
+  mana   15 mana untapped: Swamp ({B}), Forest ({G}), Mind Stone ({C}), Field of the Dead ({C}), Bala Ged Recovery // Bala Ged Sanctuary ({G}), Karametra's Acolyte ({G}), Karametra's Acolyte ({G}), Karametra's Acolyte ({G}), Karametra's Acolyte ({G}), Karametra's Acolyte ({G}), Karametra's Acolyte ({G}), Karametra's Acolyte ({G}), Karametra's Acolyte ({G}), Everywhere ({W/U/B/R/G}), Everywhere ({W/U/B/R/G})
+  cast   Casts Mox Opal {0} (ramp first)
+  mana   Mox Opal will tap for mana from this turn, as its rule says
+  effect Mox Opal resolves
+  cast   Casts The Necrobloom {1}{W}{B}{G}
+         > Swamp taps for {B}
+         > Field of the Dead taps for generic
+         > Karametra's Acolyte taps for {G}
+         > Everywhere taps for {W}
+  effect The Necrobloom is watching, and fires when it sees what it is waiting for
+  cast   Casts Kitchen Finks {1}{G/W}{G/W}
+         > Karametra's Acolyte taps for {W/G}
+         > Karametra's Acolyte taps for {W/G}
+         > Karametra's Acolyte taps for generic
+  cast   Casts Mulch {1}{G}
+         > Karametra's Acolyte taps for {G}
+         > Karametra's Acolyte taps for generic
+  cast   Casts Grizzly Bears {1}{G}
+         > Bala Ged Recovery // Bala Ged Sanctuary taps for {G}
+         > Karametra's Acolyte taps for generic
+  cast   Casts Exploration {G}
+         > Forest taps for {G}
+  mana   1 extra land drop every turn, from next turn
+  cast   Activates Mind Stone: {1}, {T}, sacrifice it
+         > Karametra's Acolyte taps for generic
+  effect Mind Stone draws Watchwolf
+  note   Stops with 1 mana up: nothing left in hand costs 1 or less
+  effect Attacks with 1 creature for 6
+  effect The Necrobloom creates 1 0/1 Creature token
+  effect Attacks with Overlord of the Hauntwoods: creates 1 Everywhere
+  note   Plan reached: your commander cast, by turn 5
+  note   Opponent 1 draws and casts a spell (mana value 7) and a creature (mana value 2)
+  note   Opponent 2 draws and casts a spell (mana value 4)
+  note   Opponent 3 draws and casts a spell (mana value 2) and a spell (mana value 3)
+  board  lands: 1 Bala Ged Recovery // Bala Ged Sanctuary, 1 Dakmor Salvage, 3 Everywhere, 1 Field of the Dead, 1 Forest, 1 Swamp
+         permanents: 1 0/1 Creature token, 1 Erebos, God of the Dead, 1 Exploration, 1 Grizzly Bears, 1 Karametra's Acolyte, 1 Kitchen Finks, 1 Leatherback Baloth, 1 Mox Opal, 1 Overlord of the Hauntwoods, 1 The Necrobloom, 1 Trash Panda, 1 Viscera Seer, 1 Wall of Omens
+         hand: 1 Plains, 1 Watchwolf
+         graveyard: 2 Harmonize, 1 Mind Stone, 1 Mulch | exile: -
+         opponents: 5 / 8 / 5
+
+=== seed 75 | mulligans 0 ===
+opener: Exploration, Forest, Rogue's Passage, Temple of the False God, Wall of Omens, War Room, Watchwolf
+--- turn 1 | available 1 | spent 1 | damage 0
+  note   On the play, so no draw this turn
+  land   Plays Forest over Temple of the False God, Rogue's Passage, War Room
+  mana   1 mana untapped: Forest ({G})
+  cast   Casts Exploration {G}
+         > Forest taps for {G}
+  mana   1 extra land drop every turn, from next turn
+  note   Opponent 1 draws and casts a creature (mana value 1)
+  note   Opponent 2 draws and casts a spell (mana value 1)
+  note   Opponent 3 draws and casts a spell (mana value 1)
+  board  lands: 1 Forest
+         permanents: 1 Exploration
+         hand: 1 Rogue's Passage, 1 Temple of the False God, 1 The Necrobloom, 1 Wall of Omens, 1 War Room, 1 Watchwolf
+         graveyard: - | exile: -
+         opponents: 1 / 0 / 0
+--- turn 2 | available 2 | spent 0 | damage 0
+  draw   Draws Forest
+  land   Plays War Room over Temple of the False God, Rogue's Passage, Forest
+  land   Plays Temple of the False God over Rogue's Passage, Forest (extra land drop)
+  mana   2 mana untapped: Forest ({G}), War Room ({C})
+  note   Stops: Watchwolf {G}{W} is not payable in these colours
+  note   Opponent 1 draws and casts a creature (mana value 2)
+  note   Opponent 2 draws and casts a spell (mana value 2) and a creature (mana value 1)
+  note   Opponent 3 draws and casts a spell (mana value 1) and a creature (mana value 2)
+  board  lands: 1 Forest, 1 Temple of the False God, 1 War Room
+         permanents: 1 Exploration
+         hand: 1 Forest, 1 Rogue's Passage, 1 The Necrobloom, 1 Wall of Omens, 1 Watchwolf
+         graveyard: - | exile: -
+         opponents: 2 / 1 / 1
+--- turn 3 | available 5 | spent 3 | damage 0
+  draw   Draws Swamp
+  land   Plays Swamp over Rogue's Passage, Forest
+  land   Plays Forest over Rogue's Passage (extra land drop)
+  mana   6 mana untapped: Forest ({G}), War Room ({C}), Temple of the False God ({C}), Temple of the False God ({C}), Swamp ({B}), Forest ({G})
+  cast   Activates War Room: {3}, {T}, pay 3 life
+         > Forest taps for generic
+         > Temple of the False God taps for generic
+         > Temple of the False God taps for generic
+  effect War Room draws Kitchen Finks
+  note   Stops: Watchwolf {G}{W} is not payable in these colours alongside what is already cast
+  note   Plan reached: 4 cards matching t:land on the battlefield, by turn 4
+  note   Opponent 1 draws and casts a spell (mana value 1) and a spell (mana value 2)
+  note   Opponent 2 draws and casts a creature (mana value 2)
+  note   Opponent 3 draws and casts a creature (mana value 3) and a creature (mana value 2)
+  note   Life total 37 (-3 this turn)
+  board  lands: 2 Forest, 1 Swamp, 1 Temple of the False God, 1 War Room
+         permanents: 1 Exploration
+         hand: 1 Kitchen Finks, 1 Rogue's Passage, 1 The Necrobloom, 1 Wall of Omens, 1 Watchwolf
+         graveyard: - | exile: -
+         opponents: 2 / 2 / 3
+--- turn 4 | available 7 | spent 5 | damage 0
+  draw   Draws Golgari Grave-Troll
+  land   Plays Rogue's Passage
+  mana   7 mana untapped: Forest ({G}), War Room ({C}), Temple of the False God ({C}), Temple of the False God ({C}), Swamp ({B}), Forest ({G}), Rogue's Passage ({C})
+  cast   Casts Golgari Grave-Troll {4}{G}
+         > Forest taps for {G}
+         > War Room taps for generic
+         > Temple of the False God taps for generic
+         > Temple of the False God taps for generic
+         > Swamp taps for generic
+  note   Stops: Wall of Omens {1}{W} is not payable in these colours alongside what is already cast
+  note   Opponent 1 draws and casts a spell (mana value 1)
+  note   Opponent 2 draws and casts a creature (mana value 4)
+  note   Opponent 3 draws and casts a spell (mana value 2)
+  board  lands: 2 Forest, 1 Rogue's Passage, 1 Swamp, 1 Temple of the False God, 1 War Room
+         permanents: 1 Exploration, 1 Golgari Grave-Troll
+         hand: 1 Kitchen Finks, 1 The Necrobloom, 1 Wall of Omens, 1 Watchwolf
+         graveyard: - | exile: -
+         opponents: 2 / 3 / 3
+--- turn 5 | available 7 | spent 7 | damage 0
+  draw   Draws Erebos, God of the Dead
+  land   No land to play
+  mana   7 mana untapped: Forest ({G}), War Room ({C}), Temple of the False God ({C}), Temple of the False God ({C}), Swamp ({B}), Forest ({G}), Rogue's Passage ({C})
+  cast   Casts Erebos, God of the Dead {3}{B}
+         > War Room taps for generic
+         > Temple of the False God taps for generic
+         > Temple of the False God taps for generic
+         > Swamp taps for {B}
+  effect Erebos, God of the Dead has an ability, used when the turn has the mana spare
+  cast   Casts Kitchen Finks {1}{G/W}{G/W}
+         > Forest taps for {W/G}
+         > Forest taps for {W/G}
+         > Rogue's Passage taps for generic
+  note   Opponent 1 draws and casts a creature (mana value 2)
+  note   Opponent 2 draws and casts a spell (mana value 1)
+  note   Opponent 3 draws and casts a creature (mana value 1) and a creature (mana value 1)
+  board  lands: 2 Forest, 1 Rogue's Passage, 1 Swamp, 1 Temple of the False God, 1 War Room
+         permanents: 1 Erebos, God of the Dead, 1 Exploration, 1 Golgari Grave-Troll, 1 Kitchen Finks
+         hand: 1 The Necrobloom, 1 Wall of Omens, 1 Watchwolf
+         graveyard: - | exile: -
+         opponents: 3 / 3 / 5
+--- turn 6 | available 6 | spent 5 | damage 0
+  draw   Draws Dakmor Salvage
+  land   Plays Dakmor Salvage (enters tapped)
+  mana   7 mana untapped: Forest ({G}), War Room ({C}), Temple of the False God ({C}), Temple of the False God ({C}), Swamp ({B}), Forest ({G}), Rogue's Passage ({C})
+  cast   Activates Erebos, God of the Dead: {1}{B}, pay 2 life
+         > Forest taps for generic
+         > Swamp taps for {B}
+  effect Erebos, God of the Dead draws Mole Man, Moloid Master
+  cast   Activates War Room: {3}, {T}, pay 3 life
+         > Temple of the False God taps for generic
+         > Temple of the False God taps for generic
+         > Forest taps for generic
+  effect War Room draws Leatherback Baloth
+  note   Stops with 1 mana up: nothing left in hand costs 1 or less
+  note   Opponent 1 draws and casts a spell (mana value 3)
+  note   Opponent 2 draws and casts a creature (mana value 3)
+  note   Opponent 3 draws and casts a spell (mana value 3) and a spell (mana value 2)
+  note   Life total 32 (-5 this turn)
+  board  lands: 1 Dakmor Salvage, 2 Forest, 1 Rogue's Passage, 1 Swamp, 1 Temple of the False God, 1 War Room
+         permanents: 1 Erebos, God of the Dead, 1 Exploration, 1 Golgari Grave-Troll, 1 Kitchen Finks
+         hand: 1 Leatherback Baloth, 1 Mole Man, Moloid Master, 1 The Necrobloom, 1 Wall of Omens, 1 Watchwolf
+         graveyard: - | exile: -
+         opponents: 3 / 4 / 5
+--- turn 7 | available 8 | spent 8 | damage 0
+  draw   Draws Phyrexian Obliterator
+  land   No land to play
+  mana   8 mana untapped: Forest ({G}), War Room ({C}), Temple of the False God ({C}), Temple of the False God ({C}), Swamp ({B}), Forest ({G}), Rogue's Passage ({C}), Dakmor Salvage ({B})
+  cast   Activates Erebos, God of the Dead: {1}{B}, pay 2 life
+         > Forest taps for generic
+         > Dakmor Salvage taps for {B}
+  effect Erebos, God of the Dead draws Birthing Pod
+  cast   Casts Birthing Pod {3}{G/P}
+         > War Room taps for generic
+         > Temple of the False God taps for generic
+         > Temple of the False God taps for generic
+  cast   Activates Erebos, God of the Dead: {1}{B}, pay 2 life
+         > Swamp taps for {B}
+         > Forest taps for generic
+  effect Erebos, God of the Dead draws Field of the Dead
+  note   Opponent 1 draws and casts a creature (mana value 7) and a creature (mana value 4)
+  note   Opponent 2 draws and casts a spell (mana value 2) and a spell (mana value 7)
+  note   Opponent 3 draws and casts a creature (mana value 6) and a spell (mana value 5)
+  note   Life total 28 (-4 this turn)
+  board  lands: 1 Dakmor Salvage, 2 Forest, 1 Rogue's Passage, 1 Swamp, 1 Temple of the False God, 1 War Room
+         permanents: 1 Birthing Pod, 1 Erebos, God of the Dead, 1 Exploration, 1 Golgari Grave-Troll, 1 Kitchen Finks
+         hand: 1 Field of the Dead, 1 Leatherback Baloth, 1 Mole Man, Moloid Master, 1 Phyrexian Obliterator, 1 The Necrobloom, 1 Wall of Omens, 1 Watchwolf
+         graveyard: - | exile: -
+         opponents: 5 / 4 / 6
+--- turn 8 | available 8 | spent 7 | damage 0
+  draw   Draws Phyrexian Obliterator
+  land   Plays Field of the Dead (enters tapped)
+  effect Field of the Dead creates 1 Zombie
+  mana   8 mana untapped: Forest ({G}), War Room ({C}), Temple of the False God ({C}), Temple of the False God ({C}), Swamp ({B}), Forest ({G}), Rogue's Passage ({C}), Dakmor Salvage ({B})
+  cast   Activates Erebos, God of the Dead: {1}{B}, pay 2 life
+         > War Room taps for generic
+         > Dakmor Salvage taps for {B}
+  effect Erebos, God of the Dead draws Bitterblossom
+  cast   Activates Erebos, God of the Dead: {1}{B}, pay 2 life
+         > Temple of the False God taps for generic
+         > Swamp taps for {B}
+  effect Erebos, God of the Dead draws Wood Elves
+  cast   Casts Wood Elves {2}{G} (ramp first)
+         > Forest taps for {G}
+         > Temple of the False God taps for generic
+         > Forest taps for generic
+  effect Field of the Dead creates 1 Zombie
+  effect Wood Elves moves Forest to the battlefield
+  note   Stops with 1 mana up: nothing left in hand costs 1 or less
+  note   Opponent 1 draws and casts a spell (mana value 2)
+  note   Opponent 2 draws and casts a spell (mana value 7) and a creature (mana value 2)
+  note   Opponent 3 draws and casts a spell (mana value 4)
+  note   Life total 24 (-4 this turn)
+  board  lands: 1 Dakmor Salvage, 1 Field of the Dead, 3 Forest, 1 Rogue's Passage, 1 Swamp, 1 Temple of the False God, 1 War Room
+         permanents: 1 Birthing Pod, 1 Erebos, God of the Dead, 1 Exploration, 1 Golgari Grave-Troll, 1 Kitchen Finks, 1 Wood Elves, 2 Zombie
+         hand: 1 Bitterblossom, 1 Leatherback Baloth, 1 Mole Man, Moloid Master, 2 Phyrexian Obliterator, 1 The Necrobloom, 1 Wall of Omens, 1 Watchwolf
+         graveyard: - | exile: -
+         opponents: 5 / 5 / 6

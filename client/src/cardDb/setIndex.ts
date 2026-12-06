@@ -1,4 +1,4 @@
-import { getSetIndex, type SetInfo } from './search.js';
+import type { SetInfo } from './search.js';
 
 // Completions for a half-typed `set:` term, the same idea as the `otag:` ones
 // in oracleTags.ts. Nobody remembers that Jurassic World Collection is `rex` or
@@ -6,59 +6,11 @@ import { getSetIndex, type SetInfo } from './search.js';
 // tell them — so the dropdown offers the code with the set's full name beside it.
 //
 // The vocabulary comes free: search.ts already reads every printing to build its
-// index, and the printings table is the only place a set's name lives.
-
-let index: SetInfo[] | null = null;
-let inFlight: Promise<void> | null = null;
-
-/** Bumps on every load and every invalidation; useSetIndex re-renders on it. */
-let generation = 0;
-const listeners = new Set<() => void>();
-
-function bump(): void {
-  generation++;
-  for (const l of listeners) l();
-}
-
-export function setIndexGeneration(): number {
-  return generation;
-}
-
-export function subscribeSetIndex(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-/** Load the set list so `setCompletions` can answer synchronously. A no-op once loaded. */
-export function loadSetIndex(): Promise<void> {
-  if (index) return Promise.resolve();
-  if (!inFlight) {
-    const started = generation;
-    inFlight = getSetIndex()
-      .then((sets) => {
-        // Dropped mid-load by a card-data import: this list is already stale,
-        // and the bump below sends the hooks back for the new one.
-        if (generation !== started) return;
-        index = sets;
-        bump();
-      })
-      .finally(() => {
-        inFlight = null;
-      });
-  }
-  return inFlight;
-}
-
-/**
- * Forget the set list after a card-DB re-import, so a new set shows up without
- * a reload. Lazy: the next `set:` typed (or the next search) rebuilds it.
- */
-export function invalidateSetIndex(): void {
-  index = null;
-  bump();
-}
+// index, and the printings table is the only place a set's name lives. This
+// module keeps no copy of it. The caller hands the list in (useSetIndex renders
+// it straight off the search index), so what a completion was offered from is
+// the caller's own input, and a card-data update that brings a new set reaches
+// the dropdown the moment the index is rebuilt.
 
 /** The `set:` fragment being typed at the end of the query, if there is one. */
 export const SET_TAIL = /(?:^|[\s(])-?(?:set|s|e|edition)[:=]([a-z0-9]*)$/i;
@@ -85,16 +37,19 @@ interface SetCompletions {
  *
  * A code typed in full is dropped, the way the tag completions drop an exact
  * slug — the dropdown's job is done, and it should get out of the results' way.
+ *
+ * Null while there is no list yet (`sets` undefined), like a query that is not
+ * typing a set.
  */
-export function setCompletions(query: string): SetCompletions | null {
-  if (!index) return null;
+export function setCompletions(query: string, sets: readonly SetInfo[] | undefined): SetCompletions | null {
+  if (!sets) return null;
   const m = SET_TAIL.exec(query);
   if (!m) return null;
   const partial = m[1]!.toLowerCase();
   const head = query.slice(0, query.length - partial.length);
 
   const scored: Array<{ set: SetInfo; rank: number }> = [];
-  for (const set of index) {
+  for (const set of sets) {
     if (set.code === partial) continue;
     if (!partial) {
       scored.push({ set, rank: 0 });

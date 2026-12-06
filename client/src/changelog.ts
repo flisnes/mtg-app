@@ -32,6 +32,19 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_RECENT: ChangelogEntry[] = [
   {
+    version: '0.202.9',
+    changes: [
+      {
+        kind: 'fixed',
+        text: 'A card data update now shows up in a search you already have open and on the Spoilers page, without retyping or leaving the page.',
+      },
+      {
+        kind: 'fixed',
+        text: 'Pressing Check now in Settings while an update is already downloading no longer fetches everything twice.',
+      },
+    ],
+  },
+  {
     version: '0.202.8',
     changes: [
       {

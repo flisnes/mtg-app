@@ -1,5 +1,6 @@
 import type { Finish, PriceMap, PriceShard, Priced } from '@mtg/shared';
 import { db } from '../db/schema.js';
+import { onInstalledChange } from './installed.js';
 
 // Price lookup layer. Prices are stored as 16 shard blobs (by first hex char
 // of scryfallId) rather than on the card rows, so the daily price refresh
@@ -10,6 +11,10 @@ import { db } from '../db/schema.js';
 // asks for oracle prices and printing prices at the same moment, and caching
 // only the settled value let both misses run the same IndexedDB read twice.
 const shardCache = new Map<string, Promise<PriceMap>>();
+// Emptied when a price import ends (installed.ts), so lookups see the new
+// data. A read still in flight then is no longer in the map, so it is handed
+// to whoever was already waiting on it and to nobody after.
+onInstalledChange('prices', () => shardCache.clear());
 
 export const PRICE_SHARD_KEYS = [...'0123456789abcdef'];
 
@@ -27,11 +32,6 @@ export function buildPriceShards(prices: PriceMap): PriceShard[] {
   return [...shards.entries()].map(([key, map]) => ({ key, prices: map }));
 }
 
-/** Drop the cache after a price import so lookups see the new data. */
-export function invalidatePriceCache(): void {
-  shardCache.clear();
-}
-
 function getShard(key: string): Promise<PriceMap> {
   const cached = shardCache.get(key);
   if (cached) return cached;
@@ -39,7 +39,9 @@ function getShard(key: string): Promise<PriceMap> {
     .get(key)
     .then((row) => row?.prices ?? {})
     .catch((err) => {
-      shardCache.delete(key); // a failed read must not stick as an empty shard
+      // A failed read must not stick as an empty shard. Only its own entry: a
+      // price import may have put a newer read in its place.
+      if (shardCache.get(key) === pending) shardCache.delete(key);
       throw err;
     });
   shardCache.set(key, pending);

@@ -53,9 +53,9 @@ export function GlobalSearchBar() {
   // Both load only once such a term is being typed: the set list costs a read
   // of every card and printing, which a launch should not pay up front.
   const tags = useOracleTags(mentionsOtag(query));
-  const setsVersion = useSetIndex(SET_TAIL.test(query));
+  const setList = useSetIndex(SET_TAIL.test(query));
   const otag = useMemo(() => tags.completions(query), [query, tags]);
-  const sets = useMemo(() => setCompletions(query), [query, setsVersion]);
+  const sets = useMemo(() => setCompletions(query, setList), [query, setList]);
   const history = useSearchHistory(query);
   const suggest: { head: string; items: SuggestItem[]; label: string; icon: IconName } | null = otag?.slugs.length
     ? { head: otag.head, items: otag.slugs.map((value) => ({ value })), label: 'Oracle tags', icon: 'tags' }

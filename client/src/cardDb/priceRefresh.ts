@@ -20,22 +20,18 @@ import { checkForBackgroundUpdate } from './sync.js';
 // Offline is a non-event — checkForBackgroundUpdate swallows the error and the
 // trade runs on whatever is installed. That case is what the unpriced-line
 // warning in the trade dock is for.
-
-let inFlight: Promise<boolean> | null = null;
+//
+// No lock of its own. The run waits its turn behind any other update
+// (installed.ts) and then downloads only what is still missing, so two callers
+// at once, or a trade opened while the background update is going, cost one
+// price file between them.
 
 /**
  * Fetch and import today's prices, if they moved. Resolves true when new prices
  * landed (callers re-read their price lookups), false when already current or
- * unreachable. Concurrent callers share one run.
+ * unreachable.
  */
-export function refreshPricesNow(): Promise<boolean> {
-  inFlight ??= runRefresh().finally(() => {
-    inFlight = null;
-  });
-  return inFlight;
-}
-
-async function runRefresh(): Promise<boolean> {
+export async function refreshPricesNow(): Promise<boolean> {
   try {
     const upd = await checkForBackgroundUpdate();
     if (upd.kind === 'none') return false;

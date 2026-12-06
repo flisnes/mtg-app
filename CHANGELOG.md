@@ -2,6 +2,13 @@
 
 Testers: the app shows an "Update now" banner when a new version is published.
 
+## 0.202.9
+
+- **Fixed: a card update reaches the search you have open.** When card data updated in the background, results already on screen kept the old list until you changed the query, and the Spoilers page kept its old set list until you left and came back. Both now refresh the moment the update lands, so a new set shows up where you are looking. No mulligan needed.
+- **Fixed: an update is never downloaded twice.** Pressing "Check now" in Settings while the background update was already running fetched every changed file a second time, alongside the first (measured: 24 files, 48 downloads). An update banner left unanswered while another check did the work, or a trade opening during a card download, could do the same. Updates now take turns, and one that waited fetches only what is still missing. The one cost: a trade opened in the middle of a card data update gets its fresh prices when that update ends, not before.
+- **Fixed: a search during an update cannot keep the old card list.** A search that began reading the cards just as an update finished could hold on to what it had read, and every later search used it until the next launch. A list read across an update is now thrown away and read again.
+- **Under the hood: one owner for the installed card data.** Six caches were cleared from a hand-kept list, each built its own way, and the three ways to start an update each had their own lock or none. One module now lets a single update run at a time and tells every cache what changed when it ends; a cache is registered by being made, so the list cannot fall behind. Verified in the browser on the old and new build with the same script.
+
 ## 0.202.8
 
 - **Fixed: a damaged order file can no longer freeze the app.** Purchase import read the file you picked on the same thread that draws the screen, and believed whatever the file said about its own size. A broken .xls of 55 KB could hold the whole app for eleven seconds and take over a gigabyte of memory on the way. Order files are now read in the background with a ten second limit, the .xls reader checks every size against the file it actually has, and a file far too big to be an order (8 MB for .xls, 2 MB for CSV, 20 MB for PDF) is turned away before it is opened. A bad file gets a sentence in the import panel in about a tenth of a second and the app stays usable throughout; a PDF that will not parse gives up after 45 seconds. Real Cardmarket and CardTrader orders read as before. Stasis is a fine card and a poor import.

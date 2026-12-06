@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import type { SetTypeMap } from '@mtg/shared';
-import { loadSetTypes } from './setTypes.js';
+import { loadSetTypes, setTypes } from './setTypes.js';
 
 // The set-type map as React state, for views that judge promos on the main
 // thread (the stacked collection picking its shown edition). Null until it has
@@ -9,16 +9,11 @@ import { loadSetTypes } from './setTypes.js';
 // it — the map is a few KB and cached in memory after the first load.
 
 export function useSetTypes(enabled = true): SetTypeMap | null {
-  const [types, setTypes] = useState<SetTypeMap | null>(null);
+  const types = useSyncExternalStore(setTypes.subscribe, setTypes.peek);
+  // On `types`, not only on mount: a card-data update drops the map, and a
+  // list that had it once has to ask again for the one with the new sets.
   useEffect(() => {
-    if (!enabled) return;
-    let live = true;
-    void loadSetTypes().then((t) => {
-      if (live) setTypes(t);
-    });
-    return () => {
-      live = false;
-    };
-  }, [enabled]);
-  return enabled ? types : null;
+    if (enabled) loadSetTypes().catch(() => {});
+  }, [enabled, types]);
+  return enabled ? (types ?? null) : null;
 }

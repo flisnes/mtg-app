@@ -1,13 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { compileCardQuery, toSearchableEntry, type OracleCard, type OracleTagDictionary } from '@mtg/shared';
 import { db } from '../src/db/schema.js';
-import { invalidateOracleTags, loadOracleTags, oracleTagsState, subscribeOracleTags } from '../src/cardDb/oracleTags.js';
+import { changeInstalled } from '../src/cardDb/installed.js';
+import { loadOracleTags, oracleTags } from '../src/cardDb/oracleTags.js';
 import { mentionsOtag, NO_VOCABULARY, oracleTagsFrom } from '../src/cardDb/oracleTagVocabulary.js';
 
 // The tag vocabulary as a value (oracleTagVocabulary.ts) and the store that
 // decides which one is current (oracleTags.ts). The parse takes the vocabulary
 // as an argument, so what these pin is that a caller is always handed one, and
 // that it is a new object exactly when the vocabulary changed.
+
+/** What a card-data update does to everything cached off the card data. */
+const cardDataChanged = () => changeInstalled(async (touching) => void touching('cards'));
 
 // A slice shaped like the real thing: `removal` is tagged on no card and has
 // children, `burn` sits under two parents (the hierarchy is a DAG), and the
@@ -116,11 +120,11 @@ describe('the current vocabulary', () => {
 
   beforeEach(async () => {
     await db.oracleTags.clear();
-    invalidateOracleTags();
+    await cardDataChanged();
   });
 
-  it('starts unloaded, with the empty vocabulary', () => {
-    expect(oracleTagsState()).toEqual({ tags: NO_VOCABULARY, loaded: false });
+  it('starts unloaded', () => {
+    expect(oracleTags.peek()).toBeUndefined();
   });
 
   it('hands the loaded vocabulary to whoever awaits it', async () => {
@@ -129,7 +133,7 @@ describe('the current vocabulary', () => {
     // No order to get wrong: the parse runs against what the load returned.
     expect(compileCardQuery('otag:removal', tags.resolve).matches(bolt)).toBe(true);
     expect(compileCardQuery('otag:ramp', tags.resolve).matches(bolt)).toBe(false);
-    expect(oracleTagsState()).toEqual({ tags, loaded: true });
+    expect(oracleTags.peek()).toBe(tags);
   });
 
   it('loads once: a second caller gets the same object', async () => {
@@ -142,20 +146,20 @@ describe('the current vocabulary', () => {
   it('tells subscribers when a vocabulary lands and when it is dropped', async () => {
     await install(DICTIONARY);
     const seen: boolean[] = [];
-    const stop = subscribeOracleTags(() => seen.push(oracleTagsState().loaded));
+    const stop = oracleTags.subscribe(() => seen.push(oracleTags.peek() !== undefined));
     await loadOracleTags();
-    invalidateOracleTags();
-    invalidateOracleTags(); // already dropped: nothing to say
+    await cardDataChanged();
+    await cardDataChanged(); // already dropped: nothing to say
     stop();
     await loadOracleTags();
     expect(seen).toEqual([true, false]);
   });
 
-  it('makes a new vocabulary after an invalidation, so a memo on it re-runs', async () => {
+  it('makes a new vocabulary after a card-data update, so a memo on it re-runs', async () => {
     await install(DICTIONARY);
     const before = await loadOracleTags();
-    invalidateOracleTags();
-    expect(oracleTagsState().tags).toBe(NO_VOCABULARY);
+    await cardDataChanged();
+    expect(oracleTags.peek()).toBeUndefined();
     await install([['burn-creature'], ['x'], ['x'], ['x'], ['draw']]);
     const after = await loadOracleTags();
     expect(after).not.toBe(before);
@@ -165,16 +169,16 @@ describe('the current vocabulary', () => {
   });
 
   it('remembers that there is none, without mistaking that for not having looked', async () => {
-    const unloaded = oracleTagsState();
+    expect(oracleTags.peek()).toBeUndefined();
     expect(await loadOracleTags()).toBe(NO_VOCABULARY);
-    const absent = oracleTagsState();
-    expect(absent).toEqual({ tags: NO_VOCABULARY, loaded: true });
-    // Same empty vocabulary, so nothing downstream re-parses; a different
-    // state, so dropping it after a card-data update makes the hook ask again.
-    expect(absent).not.toBe(unloaded);
+    // The empty vocabulary is an answer, and "has not looked" is not one: the
+    // hook renders NO_VOCABULARY for both, so nothing downstream re-parses,
+    // but only the second makes it ask.
+    expect(oracleTags.peek()).toBe(NO_VOCABULARY);
     await install(DICTIONARY);
     expect(await loadOracleTags()).toBe(NO_VOCABULARY);
-    invalidateOracleTags();
+    await cardDataChanged();
+    expect(oracleTags.peek()).toBeUndefined();
     expect(ids((await loadOracleTags()).resolve('burn'))).toEqual([2, 4]);
   });
 });

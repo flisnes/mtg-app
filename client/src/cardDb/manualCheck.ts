@@ -9,7 +9,9 @@ import { checkForBackgroundUpdate } from './sync.js';
 //
 // Deliberately not the useCardDbUpdate hook: that owns the background loop and
 // its prompt state, and mounting a second copy on the Settings screen would set
-// two checkers running against each other.
+// two checkers running against each other. The downloads themselves cannot
+// collide: a run started here waits behind one the hook already has going
+// (installed.ts) and then fetches only what that one left.
 
 export type CheckOutcome = { ok: boolean; message: string };
 

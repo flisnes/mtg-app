@@ -10,6 +10,7 @@ import {
   type WishlistEntry,
 } from '@mtg/shared';
 import { bulkGetPresent, db } from './schema.js';
+import { installedCache } from '../cardDb/installed.js';
 import { withPrices } from '../cardDb/prices.js';
 import type { OwnershipIndex } from './useOwnership.js';
 import { groupBy } from '../util/groupBy.js';
@@ -221,14 +222,9 @@ export interface CardSetInfo {
   releasedAt: string;
 }
 
-// Within one session this list only goes stale when a card-data update lands —
-// sync.ts drops it then, alongside the other card-DB caches.
-let setListCache: CardSetInfo[] | null = null;
-
-/** Drop the cached set list after a card-data import (new sets may exist). */
-export function invalidateSetList(): void {
-  setListCache = null;
-}
+// Within one session this list only goes stale when a card-data update lands
+// (new sets may exist), which is when installed.ts drops it.
+const setList = installedCache('cards', readSetList);
 
 /**
  * Every set the installed card DB knows about, newest first.
@@ -237,8 +233,11 @@ export function invalidateSetList(): void {
  * for its name — rather than read out of the table: 150k printings is not a
  * list you scan to fill a picker.
  */
-export async function getSetList(): Promise<CardSetInfo[]> {
-  if (setListCache) return setListCache;
+export function getSetList(): Promise<CardSetInfo[]> {
+  return setList.get();
+}
+
+async function readSetList(): Promise<CardSetInfo[]> {
   const codes: string[] = [];
   await db.printings.orderBy('set').eachUniqueKey((k) => codes.push(String(k)));
   const rows = await Promise.all(codes.map((code) => db.printings.where('set').equals(code).first()));
@@ -246,6 +245,5 @@ export async function getSetList(): Promise<CardSetInfo[]> {
     .filter((p): p is Printing => !!p)
     .map((p) => ({ set: p.set, setName: p.setName, releasedAt: p.releasedAt }));
   sets.sort((a, b) => b.releasedAt.localeCompare(a.releasedAt) || a.setName.localeCompare(b.setName));
-  setListCache = sets;
   return sets;
 }

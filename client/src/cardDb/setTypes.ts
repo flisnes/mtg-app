@@ -3,6 +3,7 @@ import { PROMO_SET_TYPES } from '@mtg/shared';
 import { db } from '../db/schema.js';
 import { fetchArtifactText } from './artifact.js';
 import { CARD_DB_BASE } from './config.js';
+import { installedCache } from './installed.js';
 import { getManifest } from './manifest.js';
 
 // Set code → Scryfall set_type, the signal that tells a normal release from a
@@ -29,45 +30,47 @@ async function download(meta: CardDbArtifactMeta): Promise<SetTypesRow> {
   return row;
 }
 
-// Held in memory once loaded: the promo check runs per printing, per search
-// result, so it must not hit IndexedDB each time.
-let cached: SetTypeMap | null = null;
-let inFlight: Promise<SetTypeMap | null> | null = null;
+/**
+ * When a load that found nothing because the network failed may try again.
+ * Until then the miss is remembered: the promo check runs per printing, per
+ * search result, and must not reach for the network each time.
+ */
+let retryAt = 0;
+const RETRY_MS = 60_000;
+
+async function load(): Promise<SetTypeMap | null> {
+  retryAt = 0;
+  const installed = await db.setTypes.get('current');
+  let failed = false;
+  if (CARD_DB_BASE) {
+    try {
+      const meta = (await getManifest()).v2?.sets;
+      if (meta && installed?.sha256 !== meta.sha256) return (await download(meta)).types;
+    } catch {
+      // Offline / older build with no sets artifact → use whatever is cached.
+      failed = true;
+    }
+  }
+  if (failed && !installed) retryAt = Date.now() + RETRY_MS;
+  return installed?.types ?? null;
+}
+
+/**
+ * The map held in memory once loaded, for useSetTypes to render from. Dropped
+ * with the card data (installed.ts), so a set new in an update gets its type.
+ */
+export const setTypes = installedCache('cards', load);
 
 /**
  * The set-type map, or null when we've never managed to get one. Refreshes when
  * online and the hash has moved; any failure falls back to the cached copy.
  */
-export async function loadSetTypes(): Promise<SetTypeMap | null> {
-  if (cached) return cached;
-  if (inFlight) return inFlight;
-
-  inFlight = (async () => {
-    const installed = await db.setTypes.get('current');
-    if (CARD_DB_BASE) {
-      try {
-        const meta = (await getManifest()).v2?.sets;
-        if (meta && installed?.sha256 !== meta.sha256) {
-          cached = (await download(meta)).types;
-          return cached;
-        }
-      } catch {
-        // Offline / older build with no sets artifact → use whatever is cached.
-      }
-    }
-    cached = installed?.types ?? null;
-    return cached;
-  })();
-  try {
-    return await inFlight;
-  } finally {
-    inFlight = null;
+export function loadSetTypes(): Promise<SetTypeMap | null> {
+  if (retryAt && Date.now() >= retryAt) {
+    retryAt = 0;
+    setTypes.drop();
   }
-}
-
-/** Forget the map after a card-data import, so a set new in that data gets its type. */
-export function invalidateSetTypes(): void {
-  cached = null;
+  return setTypes.get();
 }
 
 /**

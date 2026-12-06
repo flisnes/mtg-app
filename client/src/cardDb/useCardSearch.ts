@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { OracleCard, Priced, Printing } from '@mtg/shared';
 import { searchCards, type ReleaseInfo, type SearchFilters, type SearchSort } from './search.js';
+import { useInstalledGeneration } from './useInstalled.js';
 
 // Debounced card-database search, shared by every picker (global search
 // overlay, import fixes, trade offers). Results clear when the criteria empty.
@@ -44,6 +45,10 @@ export function useCardSearch(
   const [releases, setReleases] = useState<(ReleaseInfo | undefined)[]>(NO_RELEASES);
   const [total, setTotal] = useState(0);
   const [searching, setSearching] = useState(false);
+  // A card-data update that lands while results are on screen runs the search
+  // again: the index it was answered from is gone, and the new cards are in
+  // the next one.
+  const cardData = useInstalledGeneration('cards');
 
   useEffect(() => {
     if (!enabled) {
@@ -72,7 +77,7 @@ export function useCardSearch(
       cancelled = true;
       clearTimeout(handle);
     };
-  }, [query, filters, limit, sort, enabled, expandPrintings]);
+  }, [query, filters, limit, sort, enabled, expandPrintings, cardData]);
 
   return { results, printings, releases, total, searching };
 }

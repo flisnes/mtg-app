@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { CollectionEntry, DeckCard, OracleCard, TradeLine, UserEvent } from '@mtg/shared';
 import { db, USER_DATA_TABLES } from '../src/db/schema.js';
-import { invalidatePriceCache, priceShardKey } from '../src/cardDb/prices.js';
+import { changeInstalled } from '../src/cardDb/installed.js';
+import { priceShardKey } from '../src/cardDb/prices.js';
 import { setSetting } from '../src/db/settings.js';
 import {
   addDeckCard,
@@ -74,8 +75,13 @@ const tick = (ms = 1000) => (clock += ms);
 beforeEach(async () => {
   clock = 1_000_000;
   vi.spyOn(Date, 'now').mockImplementation(() => clock);
-  await Promise.all([...USER_DATA_TABLES, db.outbox, db.priceShards, db.oracleCards, db.settings].map((t) => t.clear()));
-  invalidatePriceCache();
+  // Card rows and prices are wiped behind the app's back, so say so the way an
+  // import would: whatever is cached off them is dropped.
+  await changeInstalled(async (touching) => {
+    touching('cards');
+    touching('prices');
+    await Promise.all([...USER_DATA_TABLES, db.outbox, db.priceShards, db.oracleCards, db.settings].map((t) => t.clear()));
+  });
 });
 
 afterEach(() => {
@@ -111,10 +117,12 @@ function oracle(oracleId: string, name: string): OracleCard {
 /** Seed a price: [eur, usd, eurFoil, usdFoil]. */
 async function seedPrice(scryfallId: string, tuple: (number | null)[]) {
   const key = priceShardKey(scryfallId);
-  const row = (await db.priceShards.get(key)) ?? { key, prices: {} };
-  (row.prices as Record<string, (number | null)[]>)[scryfallId] = tuple;
-  await db.priceShards.put(row as never);
-  invalidatePriceCache();
+  await changeInstalled(async (touching) => {
+    touching('prices');
+    const row = (await db.priceShards.get(key)) ?? { key, prices: {} };
+    (row.prices as Record<string, (number | null)[]>)[scryfallId] = tuple;
+    await db.priceShards.put(row as never);
+  });
 }
 
 async function seedEntry(over: Partial<CollectionEntry> & { id: string }): Promise<CollectionEntry> {

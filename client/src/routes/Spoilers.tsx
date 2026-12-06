@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { OracleCard, Priced, Printing } from '@mtg/shared';
 import { Page, EmptyState } from './Page.js';
 import { db } from '../db/schema.js';
 import { useCardMaps } from '../db/useCardMaps.js';
-import { getDebutIndex, getSetIndex, type Debut } from '../cardDb/search.js';
+import { searchIndex, type Debut } from '../cardDb/search.js';
+import { useInstalledCache } from '../cardDb/useInstalled.js';
 import { CardItems, useViewMode, ViewToggle, type CardItem } from '../components/CardViews.js';
 import { CardSheet } from '../components/CardSheet.js';
 import { SetSymbol } from '../components/SetSymbol.js';
@@ -77,23 +78,22 @@ export function Spoilers() {
   const pickerRef = useRef<HTMLDivElement | null>(null);
 
   // The recent-set list and the debut of every card, both straight off the
-  // cached search index.
-  const [data, setData] = useState<{ summaries: SetSummary[]; debuts: ReadonlyMap<string, Debut> } | undefined>();
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const [sets, debuts] = await Promise.all([getSetIndex(), getDebutIndex()]);
-      const today = todayKey();
-      const summaries = [...sets]
-        .sort((a, b) => b.releasedAt.localeCompare(a.releasedAt) || a.name.localeCompare(b.name))
-        .slice(0, RECENT_SET_LIMIT)
-        .map((s): SetSummary => ({ code: s.code, name: s.name, releasedAt: s.releasedAt, upcoming: s.releasedAt > today, count: s.count }));
-      if (!cancelled) setData({ summaries, debuts });
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  // cached search index. Rendered from it, so the card-data update that brings
+  // a new set puts it in the picker without a reload. While that update's
+  // index is being read the page keeps the one before it: someone may be
+  // halfway down the list.
+  const current = useInstalledCache(searchIndex);
+  const [index, setIndex] = useState(current);
+  if (current && current !== index) setIndex(current);
+  const data = useMemo<{ summaries: SetSummary[]; debuts: ReadonlyMap<string, Debut> } | undefined>(() => {
+    if (!index) return undefined;
+    const today = todayKey();
+    const summaries = [...index.sets]
+      .sort((a, b) => b.releasedAt.localeCompare(a.releasedAt) || a.name.localeCompare(b.name))
+      .slice(0, RECENT_SET_LIMIT)
+      .map((s): SetSummary => ({ code: s.code, name: s.name, releasedAt: s.releasedAt, upcoming: s.releasedAt > today, count: s.count }));
+    return { summaries, debuts: index.debuts };
+  }, [index]);
 
   const defaultCode = (
     data?.summaries.find((s) => s.count >= DEFAULT_SET_MIN_CARDS && !SIDE_SET_CODE.test(s.code)) ?? data?.summaries[0]

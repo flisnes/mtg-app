@@ -52,7 +52,10 @@ export function useCardDbUpdate(): CardDbUpdate {
   const [epoch, setEpoch] = useState(0);
   const run = useRef<RunSync | null>(null);
   const dismissed = useRef<Partial<Record<UpdateKind, boolean>>>({}); // "Not now", until next launch
-  const busy = useRef(false); // a check or an import is in flight
+  // A check or an import of this hook's own is in flight: it keeps one prompt
+  // on screen and makes a second tap a no-op. Not what keeps two downloads
+  // apart. That is installed.ts, which every run goes through, whoever starts it.
+  const busy = useRef(false);
   // The prices-only run that came with a card-data prompt, for when it's declined.
   const pricesAside = useRef<{ sizeBytes: number; run: RunSync } | null>(null);
 

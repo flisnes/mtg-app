@@ -1,6 +1,7 @@
 import { isUncheckedFormat, type Color, type DeckFormat, type Finish, type Format, type OracleCard, type Priced, type Printing, type PrintingVariant, type Rarity } from '@mtg/shared';
 import { db } from '../db/schema.js';
 import { getPricesByIds, withPrices } from './prices.js';
+import { installedCache } from './installed.js';
 import { loadOracleTags } from './oracleTags.js';
 import { mentionsOtag, NO_VOCABULARY } from './oracleTagVocabulary.js';
 import { groupBy } from '../util/groupBy.js';
@@ -43,21 +44,6 @@ export interface SearchFilters {
   preferOwned?: (oracleId: string) => boolean;
 }
 
-type Indexed = SearchableEntry;
-
-let cache: Indexed[] | null = null;
-let nameLookup: Map<string, OracleCard> | null = null;
-let sets: SetInfo[] | null = null;
-let debuts: Map<string, Debut> | null = null;
-
-/** Drop the cache after a card-DB re-import so search reflects new data. */
-export function invalidateSearchIndex(): void {
-  cache = null;
-  nameLookup = null;
-  sets = null;
-  debuts = null;
-}
-
 /**
  * Where a card first appeared. An OracleCard carries no date of its own — its
  * `defaultScryfallId` points at the *newest* printing — so the release sort
@@ -91,9 +77,18 @@ interface PrintingAgg {
   count: number;
 }
 
-/** Load (and cache) the oracle set for in-memory search, with match fields pre-normalised. */
-async function getIndex(): Promise<Indexed[]> {
-  if (cache) return cache;
+/** Everything one pass over the two card tables yields. Built together, so its three parts always describe the same rows. */
+export interface SearchIndex {
+  /** Every oracle card, with match fields pre-normalised. */
+  readonly entries: readonly SearchableEntry[];
+  /** Every set the card DB holds a printing from, unordered. */
+  readonly sets: readonly SetInfo[];
+  /** Where each card first appeared, keyed by oracleId. */
+  readonly debuts: ReadonlyMap<string, Debut>;
+}
+
+/** Read the oracle set and every printing into the in-memory index. */
+async function buildIndex(): Promise<SearchIndex> {
   const [cards, printings] = await Promise.all([db.oracleCards.toArray(), db.printings.toArray()]);
   const byOracle = new Map<string, PrintingAgg>();
   const byDebut = new Map<string, Debut>();
@@ -137,9 +132,7 @@ async function getIndex(): Promise<Indexed[]> {
       if (p.releasedAt < known.releasedAt) known.releasedAt = p.releasedAt;
     }
   }
-  sets = [...bySet.values()];
-  debuts = byDebut;
-  cache = cards.map((c) => {
+  const entries = cards.map((c) => {
     const agg = byOracle.get(c.oracleId);
     const summary: PrintingSummary | undefined = agg && {
       sets: agg.sets,
@@ -150,27 +143,22 @@ async function getIndex(): Promise<Indexed[]> {
     };
     return toSearchableEntry(c, summary);
   });
-  return cache;
+  return { entries, sets: [...bySet.values()], debuts: byDebut };
 }
 
 /**
- * Every set the card DB holds a printing from, unordered. Costs the one-time
- * index build and nothing after that.
+ * The index, built on first use and again after a card-data update
+ * (installed.ts). Searches that arrive during a build share it, and a build an
+ * update overtook is thrown away, so nothing here outlives the rows it was
+ * read from. The set list and the debuts ride along for free: Spoilers and the
+ * `set:` completions read them here instead of scanning the printings table
+ * a second time.
  */
-export async function getSetIndex(): Promise<SetInfo[]> {
-  await getIndex();
-  return sets ?? [];
-}
+export const searchIndex = installedCache('cards', buildIndex);
 
-/**
- * Where each card first appeared, keyed by oracleId. Falls out of the same
- * index build, so reading it here (Spoilers' new-vs-reprint call) costs nothing
- * over a search — where it used to re-scan the whole printings table.
- */
-export async function getDebutIndex(): Promise<ReadonlyMap<string, Debut>> {
-  await getIndex();
-  return debuts ?? new Map();
-}
+const nameLookup = installedCache('cards', async () =>
+  buildNameIndex((await searchIndex.get()).entries.map((e) => e.card)),
+);
 
 /**
  * Rank for name collisions: real cards (0) beat tokens/emblems/art-series
@@ -230,10 +218,10 @@ export function buildNameIndex(cards: OracleCard[]): Map<string, OracleCard> {
 
 /** Resolve a card name to its oracle card (exact, diacritic-insensitive; also matches DFC front faces and single-slash "Front / Back" spellings). */
 export async function resolveOracleByName(name: string): Promise<OracleCard | undefined> {
-  if (!nameLookup) nameLookup = buildNameIndex((await getIndex()).map((e) => e.card));
+  const names = await nameLookup.get();
   // Try the full name, then just the front face for "Front / Back" or "Front // Back".
   for (const candidate of [name, name.split(/\s*\/\/?\s*/)[0]!]) {
-    const hit = nameLookup.get(normalizeName(candidate));
+    const hit = names.get(normalizeName(candidate));
     if (hit) return hit;
   }
   return undefined;
@@ -329,14 +317,14 @@ export async function searchCards(
   // `otag:` resolves its slug at parse time, against the vocabulary loaded
   // here. Settles instantly once loaded, and is skipped for the many searches
   // that never mention a tag.
-  const [index, tags] = await Promise.all([getIndex(), mentionsOtag(query) ? loadOracleTags() : NO_VOCABULARY]);
+  const [index, tags] = await Promise.all([searchIndex.get(), mentionsOtag(query) ? loadOracleTags() : NO_VOCABULARY]);
   const parsed = parseSearchQuery(query.trim(), tags.resolve);
   const pins = expandPrintings ? pinnedSets(parsed) : null;
   const pinned = pins ? await printingsForSets(pins) : null;
   const legalIn = filters.legalIn && !isUncheckedFormat(filters.legalIn) ? (filters.legalIn as Format) : undefined;
 
   const matches: Array<{ card: OracleCard; score: number; printing?: Printing }> = [];
-  for (const entry of index) {
+  for (const entry of index.entries) {
     if (filters.color && !entry.card.colors.includes(filters.color)) continue;
     if (filters.rarity && entry.card.rarity !== filters.rarity) continue;
     if (filters.type && !entry.lowerType.includes(filters.type.toLowerCase())) continue;
@@ -369,7 +357,7 @@ export async function searchCards(
     else matches.push({ card: entry.card, score });
   }
 
-  const ordered = await orderMatches(matches, sort);
+  const ordered = await orderMatches(matches, sort, index.debuts);
   const page = ordered.slice(0, limit);
 
   // Prices are joined only for the returned page, not the whole match set. A
@@ -388,7 +376,7 @@ export async function searchCards(
   // Page-sized map lookups, and only for the sort that shows them.
   const releases =
     sort.key === 'released'
-      ? page.map((m): ReleaseInfo | undefined => m.printing ?? debuts?.get(m.card.oracleId))
+      ? page.map((m): ReleaseInfo | undefined => m.printing ?? index.debuts.get(m.card.oracleId))
       : undefined;
 
   return {
@@ -411,6 +399,7 @@ export async function searchCards(
 async function orderMatches<T extends { card: OracleCard; score: number; printing?: Printing }>(
   matches: T[],
   sort: SearchSort,
+  debuts: ReadonlyMap<string, Debut>,
 ): Promise<T[]> {
   // A card that expanded into several printings keeps them together and in
   // collector order, whatever the outer sort is.

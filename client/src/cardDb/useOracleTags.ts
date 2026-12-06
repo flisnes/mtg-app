@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { loadOracleTags, oracleTagsState, subscribeOracleTags } from './oracleTags.js';
-import type { OracleTags } from './oracleTagVocabulary.js';
+import { loadOracleTags, oracleTags } from './oracleTags.js';
+import { NO_VOCABULARY, type OracleTags } from './oracleTagVocabulary.js';
 
 // The owned-list filters (collection, wishlist, a viewed profile's lists) parse
 // their query synchronously inside a useMemo, so unlike the full-DB search they
@@ -14,11 +14,12 @@ import type { OracleTags } from './oracleTagVocabulary.js';
 // and the list filters pass "does the query mention otag:".
 
 export function useOracleTags(enabled = true): OracleTags {
-  const state = useSyncExternalStore(subscribeOracleTags, oracleTagsState);
-  // On `state`, not only on mount: a card-data update drops the vocabulary, and
-  // a hook that had already loaded it once has to ask again.
+  const tags = useSyncExternalStore(oracleTags.subscribe, oracleTags.peek);
+  // On `tags`, not only on mount: a card-data update drops the vocabulary, and
+  // a hook that had already loaded it once has to ask again. Through
+  // loadOracleTags and not the cache itself, for its retry after a failed fetch.
   useEffect(() => {
-    if (enabled) void loadOracleTags();
-  }, [enabled, state]);
-  return state.tags;
+    if (enabled) loadOracleTags().catch(() => {});
+  }, [enabled, tags]);
+  return tags ?? NO_VOCABULARY;
 }

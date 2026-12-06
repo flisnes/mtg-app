@@ -5,13 +5,8 @@ import { getSetting, setSetting } from '../db/settings.js';
 import { CARD_DB_BASE } from './config.js';
 import type { ChunkTask, ImportRequest, WorkerResponse } from './messages.js';
 import { runScryfallFallback } from './fallback.js';
-import { invalidateSearchIndex } from './search.js';
-import { invalidatePriceCache } from './prices.js';
-import { invalidateOracleTags } from './oracleTags.js';
-import { invalidateSetIndex } from './setIndex.js';
-import { invalidateSetTypes } from './setTypes.js';
+import { changeInstalled, installedCache } from './installed.js';
 import { getManifest } from './manifest.js';
-import { invalidateSetList } from '../db/queries.js';
 
 // Orchestrates card-DB freshness (beta plan §3). The manifest describes the
 // card data as 256 hash-named chunks per artifact plus a separate prices file;
@@ -20,6 +15,11 @@ import { invalidateSetList } from '../db/queries.js';
 // small prices file, not the full ~14 MB. Fine buckets keep even a card-data
 // update proportional to what actually changed, rather than revving everything.
 // Offline with a local DB is fine — the app just runs on what it has.
+//
+// Every run goes through installed.ts: one at a time, and whatever is cached
+// off the tables it wrote is dropped when it ends. A run is handed out as a
+// plan long before it executes (a banner can sit unanswered), so it works out
+// what is owed again when its turn comes.
 
 export type SyncState =
   | { status: 'checking' }
@@ -28,7 +28,11 @@ export type SyncState =
   | { status: 'offline-no-db' }
   | { status: 'error'; message: string };
 
-/** Executes one download+import, relaying progress; caller decides ready/error. */
+/**
+ * Executes one download+import, relaying progress; caller decides ready/error.
+ * Waits its turn behind a run already going, then fetches only what is still
+ * missing, so starting one twice (or from two screens) costs one download.
+ */
 export type RunSync = (onState: (s: SyncState) => void) => Promise<void>;
 
 /** What the blocking first-run path needs to do (no usable local DB yet). */
@@ -71,20 +75,9 @@ interface InstalledInfo {
 }
 
 // Counting ~150k rows across the two card tables is the slow part of
-// readInstalled, and only an import changes the answer, so it is counted once
-// a session and dropped again when a run finishes.
-let tableCounts: Promise<[number, number]> | null = null;
-
-function countTables(): Promise<[number, number]> {
-  if (!tableCounts) {
-    const p = Promise.all([db.oracleCards.count(), db.printings.count()]);
-    tableCounts = p;
-    p.catch(() => {
-      if (tableCounts === p) tableCounts = null;
-    });
-  }
-  return tableCounts;
-}
+// readInstalled, and only a card import changes the answer, so it is counted
+// once a session and dropped again when one ends.
+const tableCounts = installedCache('cards', () => Promise.all([db.oracleCards.count(), db.printings.count()]));
 
 async function readInstalled(): Promise<InstalledInfo> {
   const [version, counts, chunks, pricesSha, [actualOracle, actualPrintings]] = await Promise.all([
@@ -92,23 +85,9 @@ async function readInstalled(): Promise<InstalledInfo> {
     getSetting<{ oracle: number; printings: number }>('cardDbCounts'),
     getSetting<InstalledChunks>('cardDbChunks'),
     getSetting<string>('pricesSha256'),
-    countTables(),
+    tableCounts.get(),
   ]);
   return { version, counts, chunks, pricesSha, actualOracle, actualPrintings };
-}
-
-/**
- * Drop everything cached off the card tables. Only when card chunks landed: the
- * daily prices-only run changes no card, so the search index, tag vocabulary
- * and set lists it used to throw away would have been rebuilt identical.
- */
-function invalidateCardCaches(): void {
-  tableCounts = null;
-  invalidateSearchIndex();
-  invalidateOracleTags();
-  invalidateSetIndex();
-  invalidateSetTypes();
-  invalidateSetList();
 }
 
 /**
@@ -128,8 +107,10 @@ function localDbUsable(info: InstalledInfo): boolean {
   return !!info.version && info.actualOracle > 0 && info.actualPrintings > 0;
 }
 
+type Manifest = NonNullable<CardDbManifest['v2']>;
+
 /** Chunks whose served hash differs from the installed one (all of them on a fresh/unusable DB). */
-function changedChunks(manifest: NonNullable<CardDbManifest['v2']>, installed: InstalledChunks | undefined): ChunkTask[] {
+function changedChunks(manifest: Manifest, installed: InstalledChunks | undefined): ChunkTask[] {
   const out: ChunkTask[] = [];
   for (const artifact of ['oracle', 'printings'] as const) {
     for (const chunk of manifest.chunks[artifact]) {
@@ -137,6 +118,45 @@ function changedChunks(manifest: NonNullable<CardDbManifest['v2']>, installed: I
     }
   }
   return out;
+}
+
+/** What a run brings up to date: everything, or the price file and nothing else. */
+type Scope = 'all' | 'prices';
+
+/** What the installed data still lacks of a manifest. Exported for the test. */
+export interface Owed {
+  chunks: ChunkTask[];
+  /** Null when the installed prices are the manifest's. */
+  prices: CardDbArtifactMeta | null;
+  /**
+   * Whether a run of this may claim the manifest's card-data version when it
+   * ends. Not a prices-only run that leaves card chunks behind: About would
+   * then report a date the card rows don't have.
+   */
+  stampVersion: boolean;
+}
+
+/**
+ * Compare a manifest with what is installed. The one place that decides what
+ * to download, asked twice per run: once to size the prompt, and again when
+ * the run starts, because the first answer may be old by then.
+ *
+ * The chunk and price bookkeeping is only believed while the tables hold rows.
+ * Empty tables mean a fresh install or a browser that cleared us out, and then
+ * everything is owed whatever the settings claim.
+ */
+export function owed(
+  manifest: Manifest,
+  installed: Pick<InstalledInfo, 'chunks' | 'pricesSha' | 'actualOracle' | 'actualPrintings'>,
+  scope: Scope,
+): Owed {
+  const trusted = installed.actualOracle > 0 && installed.actualPrintings > 0;
+  const behind = changedChunks(manifest, trusted ? installed.chunks : undefined);
+  return {
+    chunks: scope === 'all' ? behind : [],
+    prices: trusted && installed.pricesSha === manifest.prices.sha256 ? null : manifest.prices,
+    stampVersion: scope === 'all' || behind.length === 0,
+  };
 }
 
 function runImportWorker(req: ImportRequest, onState: (s: SyncState) => void): Promise<void> {
@@ -189,45 +209,62 @@ function announceEverythingChanged(): void {
   }
 }
 
-/** Build a run that imports the given chunks + prices via the worker, then refreshes caches. */
+/** Build a run that brings the installed data up to this manifest via the worker. */
 function workerRun(
-  manifest: NonNullable<CardDbManifest['v2']>,
+  manifest: Manifest,
   meta: Pick<CardDbManifest, 'cardDbVersion' | 'pricesUpdatedAt'>,
-  chunks: ChunkTask[],
-  prices: CardDbArtifactMeta | null,
-  stampVersion = true,
+  scope: Scope,
 ): RunSync {
   return async (onState) => {
+    let worked = false;
     try {
-      await runImportWorker(
-        {
-          baseUrl: CARD_DB_BASE!,
-          dataVersion: manifest.dataVersion,
-          cardDbUpdatedAt: meta.cardDbVersion,
-          pricesUpdatedAt: meta.pricesUpdatedAt,
-          chunks,
-          prices,
-          stampVersion,
-        },
-        onState,
-      );
+      await changeInstalled(async (touching) => {
+        // Worked out now that it is this run's turn, not when it was planned:
+        // another run may have landed some or all of it while this one waited
+        // (Settings' "Check now" against the banner, two screens asking for
+        // prices), and none of that is downloaded twice.
+        const installed = await readInstalled();
+        const { chunks, prices, stampVersion } = owed(manifest, installed, scope);
+        const versionOwed = stampVersion && installed.version !== manifest.dataVersion;
+        if (!chunks.length && !prices && !versionOwed) return;
+
+        // Named before the first byte, so a failed run still drops what is
+        // cached off these tables: chunk imports are atomic, and whatever
+        // landed before the error is real data the screens should be reading.
+        // A prices-only run names no cards, so the search index, the tag
+        // vocabulary and the set lists survive the daily price file.
+        if (chunks.length) touching('cards');
+        if (prices) touching('prices');
+        worked = true;
+        await runImportWorker(
+          {
+            baseUrl: CARD_DB_BASE!,
+            dataVersion: manifest.dataVersion,
+            cardDbUpdatedAt: meta.cardDbVersion,
+            pricesUpdatedAt: meta.pricesUpdatedAt,
+            chunks,
+            prices,
+            stampVersion,
+          },
+          onState,
+        );
+      });
     } finally {
-      // Also on failure: chunk imports are atomic, so whatever landed before
-      // the error is real data the screens should be reading.
-      if (chunks.length) invalidateCardCaches();
-      invalidatePriceCache();
-      announceEverythingChanged();
+      // After the caches are dropped, so a live query this re-runs reads fresh.
+      if (worked) announceEverythingChanged();
     }
   };
 }
 
 /** Build a run that rebuilds the DB from Scryfall directly (degraded, main-thread). */
 function fallbackRun(): RunSync {
-  return async (onState) => {
-    await runScryfallFallback((fraction, label) => onState({ status: 'progress', fraction, label }));
-    invalidateCardCaches();
-    invalidatePriceCache();
-  };
+  return (onState) =>
+    changeInstalled(async (touching) => {
+      await runScryfallFallback((fraction, label) => onState({ status: 'progress', fraction, label }));
+      // One transaction, the last thing it does: a rebuild that failed wrote nothing.
+      touching('cards');
+      touching('prices');
+    });
 }
 
 /** Cheap, network-free check: is there a complete local DB we can run the app on right now? */
@@ -269,14 +306,12 @@ export async function prepareInitialDownload(): Promise<InitialPlan> {
   // chunks it never got are actually owed. Empty tables mean there's nothing to
   // trust (fresh install, or the browser cleared us out) — take the lot.
   const installed = await readInstalled();
-  const resuming = installed.actualOracle > 0 && installed.actualPrintings > 0;
-  const chunks = changedChunks(manifest.v2, resuming ? installed.chunks : undefined);
-  const prices = resuming && installed.pricesSha === manifest.v2.prices.sha256 ? null : manifest.v2.prices;
+  const { chunks, prices } = owed(manifest.v2, installed, 'all');
   return {
     kind: 'download',
     sizeBytes: totalBytes(chunks, prices),
-    run: workerRun(manifest.v2, manifest, chunks, prices),
-    resuming,
+    run: workerRun(manifest.v2, manifest, 'all'),
+    resuming: installed.actualOracle > 0 && installed.actualPrintings > 0,
   };
 }
 
@@ -298,28 +333,18 @@ export async function checkForBackgroundUpdate(fresh = false): Promise<BgUpdate>
   }
   if (!manifest.v2) return { kind: 'none' };
 
-  const installed = await readInstalled();
-  const chunks = changedChunks(manifest.v2, installed.chunks);
-  const pricesChanged = installed.pricesSha !== manifest.v2.prices.sha256;
-  if (!chunks.length && !pricesChanged) return { kind: 'none' };
+  const { chunks, prices } = owed(manifest.v2, await readInstalled(), 'all');
+  if (!chunks.length && !prices) return { kind: 'none' };
 
-  const prices = pricesChanged ? manifest.v2.prices : null;
+  // Scoped to prices, so a plan that waited can never grow into a card download.
+  const pricesOnly = prices && { sizeBytes: prices.bytes, run: workerRun(manifest.v2, manifest, 'prices') };
   if (chunks.length) {
     return {
       kind: 'card-data',
       sizeBytes: totalBytes(chunks, prices),
-      run: workerRun(manifest.v2, manifest, chunks, prices),
-      // A prices-only run while card chunks are still outstanding must not claim
-      // the new card-data version — About would then report a date the card rows
-      // don't have. Hence stampVersion: false.
-      ...(prices
-        ? { prices: { sizeBytes: prices.bytes, run: workerRun(manifest.v2, manifest, [], prices, false) } }
-        : {}),
+      run: workerRun(manifest.v2, manifest, 'all'),
+      ...(pricesOnly ? { prices: pricesOnly } : {}),
     };
   }
-  return {
-    kind: 'prices',
-    sizeBytes: manifest.v2.prices.bytes,
-    run: workerRun(manifest.v2, manifest, [], manifest.v2.prices),
-  };
+  return { kind: 'prices', ...pricesOnly! };
 }

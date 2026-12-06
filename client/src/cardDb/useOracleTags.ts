@@ -1,24 +1,24 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { loadOracleTags, oracleTagsGeneration, subscribeOracleTags } from './oracleTags.js';
+import { loadOracleTags, oracleTagsState, subscribeOracleTags } from './oracleTags.js';
+import type { OracleTags } from './oracleTagVocabulary.js';
 
 // The owned-list filters (collection, wishlist, a viewed profile's lists) parse
 // their query synchronously inside a useMemo, so unlike the full-DB search they
-// can't await the tag vocabulary. This loads it and returns a counter that ticks
-// whenever it lands or is dropped, for those memos to depend on — otherwise the
-// first `otag:` typed on a list would resolve to nothing and stay that way
-// until some other dependency happened to change.
-//
-// The counter lives in oracleTags.ts, not here: a card-data update drops the
-// vocabulary, and a flag kept in this module used to say "loaded" through that,
-// so `otag:` on a list went dead until the next launch.
+// can't await the tag vocabulary. This loads it and returns the current one:
+// NO_VOCABULARY until it lands, a new object when it does or when a card-data
+// update drops it. A memo that parses a query lists the vocabulary as a
+// dependency and passes it to the parse, so the first `otag:` typed on a list
+// resolves as soon as the vocabulary is there.
 //
 // `enabled` keeps the fetch off screens that only might need it: the search bar
 // and the list filters pass "does the query mention otag:".
 
-export function useOracleTags(enabled = true): number {
-  const generation = useSyncExternalStore(subscribeOracleTags, oracleTagsGeneration);
+export function useOracleTags(enabled = true): OracleTags {
+  const state = useSyncExternalStore(subscribeOracleTags, oracleTagsState);
+  // On `state`, not only on mount: a card-data update drops the vocabulary, and
+  // a hook that had already loaded it once has to ask again.
   useEffect(() => {
     if (enabled) void loadOracleTags();
-  }, [enabled, generation]);
-  return generation;
+  }, [enabled, state]);
+  return state.tags;
 }

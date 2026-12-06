@@ -13,7 +13,6 @@ import { getMergedPriceHistory } from '../price/serverHistory.js';
 import { acquisitionGain, useCostBasis } from '../price/costBasis.js';
 import { historyChange, readingsFor } from '../price/history.js';
 import { preferredScryfallId } from '../cardDb/preferredPrinting.js';
-import { cycleSlugsOf } from '../cardDb/oracleTags.js';
 import { useOracleTags } from '../cardDb/useOracleTags.js';
 import { useOpenCollectionSearch, useOpenDbSearch } from '../search/searchContext.js';
 import { Icon, type IconName } from './icons.js';
@@ -108,14 +107,10 @@ export function CardSheet(props: CardSheetProps) {
   // Highlighting a phrase in the rules text offers to search the database for it.
   const oracleSelection = useOracleSelection(oracleCard.oracleText, oracleCard.name);
   // The cycles this card is part of (Tagger's `cycle` subtree), for the "see
-  // the other cards" link. The vocabulary loads lazily; the counter ticks once
-  // it's there and the link appears.
-  const otagsReady = useOracleTags();
-  const cycleSlugs = useMemo(
-    () => cycleSlugsOf(oracleCard.tags),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [oracleCard.tags, otagsReady],
-  );
+  // the other cards" link. The vocabulary loads lazily; the link appears once
+  // it's there.
+  const oracleTags = useOracleTags();
+  const cycleSlugs = useMemo(() => oracleTags.cyclesOf(oracleCard.tags), [oracleCard.tags, oracleTags]);
   const toast = useToast();
   const undoToast = useUndoToast();
   const { printings, loaded: printingsLoaded } = usePrintingsForOracle(oracleCard.oracleId, loaded?.printings);

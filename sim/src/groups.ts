@@ -1,5 +1,5 @@
 import type { DeckBoard, Finish, OracleCard } from '@mtg/shared';
-import { compileCardQuery, isNonDeckCard, rowPrintingSummary, toSearchableEntry, type RowPrinting } from '@mtg/shared';
+import { compileCardQuery, isNonDeckCard, rowPrintingSummary, toSearchableEntry, type OracleTagResolver, type RowPrinting } from '@mtg/shared';
 
 // A "card group" is a search query run against one deck. That is the whole
 // design: the app already has a Scryfall-style query language with four
@@ -45,9 +45,10 @@ export function librarySize(rows: readonly GroupRow[]): number {
  * Resolve a query to the copies of it in the deck. An empty query matches
  * nothing rather than everything — "the odds of drawing any card by turn 3" is
  * not a question, and a blank field should read as unfilled, not as 100%.
+ * `tags` is the vocabulary `otag:` resolves against.
  */
-export function resolveGroup(rows: readonly GroupRow[], query: string): ResolvedGroup {
-  const q = compileCardQuery(query);
+export function resolveGroup(rows: readonly GroupRow[], query: string, tags: OracleTagResolver): ResolvedGroup {
+  const q = compileCardQuery(query, tags);
   if (q.isEmpty) return { copies: 0, names: [], inCommandZone: 0, unknown: 0 };
 
   let copies = 0;

@@ -154,9 +154,8 @@ async function rowMatcher(
   query: string | undefined,
 ): Promise<((oracle: OracleCard | undefined, printing: RowPrinting | undefined, finish?: Finish) => boolean) | null> {
   if (!query) return null;
-  // `otag:` resolves its slug at parse time, so the tags must be loaded first.
-  await loadOracleTags();
-  const q = compileCardQuery(query);
+  const tags = await loadOracleTags();
+  const q = compileCardQuery(query, tags.resolve);
   if (q.isEmpty) return null;
   return (oracle, printing, finish) => !!oracle && q.matches(toSearchableEntry(oracle, rowPrintingSummary(printing, finish)));
 }

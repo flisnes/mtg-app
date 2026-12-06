@@ -2,6 +2,12 @@
 
 Testers: the app shows an "Update now" banner when a new version is published.
 
+## 0.202.7
+
+- **Fixed: typing `mv>=` no longer empties the list for a keystroke.** A search term with `>=` or `<=` and no number after it yet (`mv>=`, `pow<=`) was read as a name search for "mv", so the list went blank between typing the operator and typing the number. In the card search it found exactly one card, Archon of the Triumvirate, for the "mv" in its name. A half-typed term now filters nothing until its value arrives, the way `o:` and `mv:` already did. The "matches N cards" note under a card rule's criteria got the same fix.
+- **Under the hood: the search grammar has its own tests.** 220 queries against a small pool of real cards pin every operator, negation, `or` and parentheses, quoting, half-typed input and the search fixes this changelog records.
+- **Under the hood: `otag:` reads the tag list it is handed.** Card search, list filters, draw odds, the keep rule, card rules and goals each pass the tag list along with the query, so what a search means no longer depends on the list having loaded somewhere first.
+
 ## 0.202.6
 
 - **Fixed: a deck's value is the same number everywhere.** The Decks list and a deck's value chart counted the Considering pile (and any priced tokens), while the deck's own header left them out. One dual land you were only considering could make the list and the chart read thousands above the header. All three now count the same cards: what the deck asks you to bring, without tokens, Considering or lands-box basics. On the chart, a card joins the line the day it moves out of Considering and leaves it the day it moves back.

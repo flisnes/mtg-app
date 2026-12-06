@@ -70,9 +70,8 @@ export function MulliganPanel({
   rule: KeepRule;
   onRule: (rule: KeepRule) => void;
 }) {
-  // `otag:` and `is:` resolve their slugs at parse time, so re-run once the
-  // tag vocabulary lands.
-  const tagsVersion = useOracleTags();
+  // What `otag:` in the keep query resolves against.
+  const tags = useOracleTags();
   const { query, min, max } = rule;
   const setQuery = (q: string) => onRule({ ...rule, query: q });
   const [need, setNeed] = useState(() => PRESETS.find((p) => p.query === rule.query)?.need ?? PRESETS[0]!.need);
@@ -80,7 +79,7 @@ export function MulliganPanel({
   const { noun, many } = PRESETS.find((p) => p.query === query) ?? ANY;
 
   const library = useMemo(() => librarySize(rows), [rows]);
-  const group = useMemo(() => resolveGroup(rows, query), [rows, query, tagsVersion]);
+  const group = useMemo(() => resolveGroup(rows, query, tags.resolve), [rows, query, tags]);
   const out = useMemo(
     // The goal turn is the goal count: your third land wants to be there on
     // turn three. One number, and it is the one people already think in.

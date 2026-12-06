@@ -32,6 +32,15 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_RECENT: ChangelogEntry[] = [
   {
+    version: '0.202.7',
+    changes: [
+      {
+        kind: 'fixed',
+        text: 'Typing a search term like mv>= or pow<= no longer empties the list for a keystroke while the number is still missing.',
+      },
+    ],
+  },
+  {
     version: '0.202.6',
     changes: [
       {

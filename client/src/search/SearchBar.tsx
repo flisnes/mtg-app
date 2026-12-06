@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { mentionsOtag, otagCompletions } from '../cardDb/oracleTags.js';
+import { mentionsOtag } from '../cardDb/oracleTagVocabulary.js';
 import { SET_TAIL, setCompletions } from '../cardDb/setIndex.js';
 import { useSetIndex } from '../cardDb/useSetIndex.js';
 import { useOracleTags } from '../cardDb/useOracleTags.js';
@@ -52,9 +52,9 @@ export function GlobalSearchBar() {
   // and old searches are no help in choosing one.
   // Both load only once such a term is being typed: the set list costs a read
   // of every card and printing, which a launch should not pay up front.
-  const tagsVersion = useOracleTags(mentionsOtag(query));
+  const tags = useOracleTags(mentionsOtag(query));
   const setsVersion = useSetIndex(SET_TAIL.test(query));
-  const otag = useMemo(() => otagCompletions(query), [query, tagsVersion]);
+  const otag = useMemo(() => tags.completions(query), [query, tags]);
   const sets = useMemo(() => setCompletions(query), [query, setsVersion]);
   const history = useSearchHistory(query);
   const suggest: { head: string; items: SuggestItem[]; label: string; icon: IconName } | null = otag?.slugs.length

@@ -42,13 +42,13 @@ const MAX_COPIES = 6;
 const turnLabel = (turn: number) => (turn === 0 ? 'Open' : String(turn));
 
 export function DrawOddsPanel({ rows, format, onPlay }: { rows: readonly GroupRow[]; format: DeckFormat | undefined; onPlay: boolean }) {
-  // `otag:` resolves its slug at parse time, so re-run once the vocabulary lands.
-  const tagsVersion = useOracleTags();
+  // What `otag:` in the group query resolves against.
+  const tags = useOracleTags();
   const [query, setQuery] = useState(PRESETS[0]!.query);
   const [min, setMin] = useState(PRESETS[0]!.min);
 
   const library = useMemo(() => librarySize(rows), [rows]);
-  const group = useMemo(() => resolveGroup(rows, query), [rows, query, tagsVersion]);
+  const group = useMemo(() => resolveGroup(rows, query, tags.resolve), [rows, query, tags]);
   const curve = useMemo(
     () => oddsCurve({ library, handSize: handSize(format, 0), onPlay }, group.copies, min),
     [library, format, onPlay, group.copies, min],

@@ -25,7 +25,6 @@ import { buildSimDeck, type SimDeck } from '@mtg/sim';
 import { effectiveBehaviors } from '@mtg/sim';
 import { useDefaults } from '../analysis/useDefaults.js';
 import { idleEngines, missedDrawCopies, modelQueue, type IdleEngines } from '@mtg/sim';
-import { oracleTagClosure } from '../cardDb/oracleTags.js';
 import { deckBehaviorMap } from '../db/behaviors.js';
 import { getOracleCardsRaw } from '../db/queries.js';
 import { useOracleTags } from '../cardDb/useOracleTags.js';
@@ -336,9 +335,10 @@ export function DeckAnalysis({
   // What the user said their cards do, which overrides the card database's
   // reading of them. Live, so saving a behavior re-runs the simulation.
   const behaviors = useLiveQuery(() => deckBehaviorMap(deckId), [deckId]);
-  // `otag:` in a keep query resolves its slug at parse time, so the deck is
-  // rebuilt once the tag vocabulary lands, the same way the panels re-run.
-  const tagsReady = useOracleTags();
+  // The tag vocabulary: what `otag:` in a keep query or a criteria string
+  // resolves against, and what the bracket and coverage reports count by. It
+  // loads after the first render, so everything below that reads it lists it.
+  const tags = useOracleTags();
   // Plus the rules that ship for popular cards, for every card nobody in this
   // deck has written one for. Yours always win.
   const defaults = useDefaults();
@@ -357,8 +357,8 @@ export function DeckAnalysis({
     [effective, tokenOracles, defaults],
   );
   const simDeck = useMemo(
-    () => buildSimDeck(rows, withTokens.behaviors, keepRule.query, new Set([...effective.defaulted, ...withTokens.defaulted]), tokenOracles, goals, SIM_MAX_TURN),
-    [rows, effective, withTokens, keepRule.query, tagsReady, tokenOracles, goals],
+    () => buildSimDeck(rows, withTokens.behaviors, keepRule.query, new Set([...effective.defaulted, ...withTokens.defaulted]), tokenOracles, goals, SIM_MAX_TURN, tags.resolve),
+    [rows, effective, withTokens, keepRule.query, tags, tokenOracles, goals],
   );
   // Taxes that land on you too, which the simulator does not apply.
   const staxNames = useMemo(() => simDeck.cards.filter((c) => c.stax && (c.copies > 0 || c.commander)).map((c) => c.name), [simDeck]);
@@ -372,8 +372,8 @@ export function DeckAnalysis({
   // off the rows with the tags giving the tutor count, plus the clock (D2)
   // off the simulated run once it has dealt.
   const bracket = useMemo(
-    () => bracketReport(rows, oracleTagClosure, simResult && simDeck.hasManaData ? bracketSpeed(simResult) : null),
-    [rows, tagsReady, simResult, simDeck.hasManaData],
+    () => bracketReport(rows, tags.resolve, simResult && simDeck.hasManaData ? bracketSpeed(simResult) : null),
+    [rows, tags, simResult, simDeck.hasManaData],
   );
   // The spend orders side by side (C6). The last set stays up while the next
   // deals, so tapping an order does not blank the table it was tapped in.
@@ -429,17 +429,15 @@ export function DeckAnalysis({
     void setCardBehavior(deckId, change.oracleId, change.before);
   };
   // How many of the deck's blanks the tags say should have drawn you something.
-  // Depends on `tagsReady` because the vocabulary loads off IndexedDB after the
-  // first render, and a memo that doesn't watch for it reports null forever.
   // The same question per card, for "Who does the work" to list at zero. Off
   // the built deck, so a card with a behavior on it drops out of both.
-  const idle = useMemo(() => idleEngines(rows, simDeck, oracleTagClosure), [rows, simDeck, tagsReady]);
-  const missedDraw = useMemo(() => missedDrawCopies(idle, oracleTagClosure), [idle]);
+  const idle = useMemo(() => idleEngines(rows, simDeck, tags.resolve), [rows, simDeck, tags]);
+  const missedDraw = useMemo(() => missedDrawCopies(idle, tags.resolve), [idle, tags]);
   // The Model tab's queue, which is also what the coverage chip counts.
   // Minus the cards somebody already read by hand and found nothing to write
   // for yet: a Rhystic Study is not a rule you are missing, it is a table this
   // simulator does not have.
-  const queue = useMemo(() => modelQueue(rows, simDeck, oracleTagClosure)?.filter((q) => !defaults.idle.has(q.name)) ?? null, [rows, simDeck, tagsReady, defaults]);
+  const queue = useMemo(() => modelQueue(rows, simDeck, tags.resolve)?.filter((q) => !defaults.idle.has(q.name)) ?? null, [rows, simDeck, tags, defaults]);
   // Lands, mana sources and cards with an effect the sequencer resolves. The
   // same arithmetic `coverageNote` does, because the chip and the paragraph
   // explaining it disagreeing would be worse than either of them being absent.

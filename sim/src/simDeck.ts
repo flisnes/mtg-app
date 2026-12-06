@@ -31,7 +31,7 @@ import {
 } from '@mtg/shared';
 import { parseManaCost, type ParsedCost, type PipColor } from './manaCost.js';
 import type { ManaUnit } from './canPay.js';
-import { compileCardQuery, isNonDeckCard, toSearchableEntry } from '@mtg/shared';
+import { compileCardQuery, isNonDeckCard, NO_ORACLE_TAGS, toSearchableEntry, type OracleTagResolver } from '@mtg/shared';
 import { cleanGoals, collectGoalQueries, type SimGoal } from './goals.js';
 
 // The deck, flattened into the shape the simulator wants: one entry per
@@ -558,6 +558,12 @@ export function buildSimDeck(
   goals?: readonly SimGoal[],
   /** The turns simulated, which caps a goal's turn. */
   maxTurn = 8,
+  /**
+   * What `otag:` resolves against in the keep query and in every criteria
+   * string. Without one such a term reads as name text, which is what the
+   * rigs and the golden suite have always run on.
+   */
+  tags: OracleTagResolver = NO_ORACLE_TAGS,
 ): SimDeck {
   const cards: SimCard[] = [];
   /** The card behind each entry of `cards`, kept only long enough to run the filters. */
@@ -686,7 +692,7 @@ export function buildSimDeck(
     if (card.effect?.unknown && !card.behavior) coverage.floored += card.copies;
   }
 
-  applyKeepQuery(cards, oracles, keepQuery);
+  applyKeepQuery(cards, oracles, keepQuery, tags);
 
   const typeGrants = collectTypeGrants(cards);
   const variants = 1 << typeGrants.length;
@@ -697,7 +703,7 @@ export function buildSimDeck(
     commanders,
     hasManaData: profiled > 0,
     coverage,
-    filters: buildFilters(cards, oracles, typeGrants, cleanedGoals),
+    filters: buildFilters(cards, oracles, typeGrants, cleanedGoals, tags),
     tokens,
     typeGrants,
     variants,
@@ -1599,9 +1605,9 @@ export function grantTypeWords(grant: string): string {
 }
 
 /** Re-point `keeps` at the user's keep query, when there is one that parses to something. */
-function applyKeepQuery(cards: SimCard[], oracles: readonly OracleCard[], q: string | undefined): void {
+function applyKeepQuery(cards: SimCard[], oracles: readonly OracleCard[], q: string | undefined, tags: OracleTagResolver): void {
   if (!q?.trim()) return;
-  const compiled = compileCardQuery(q);
+  const compiled = compileCardQuery(q, tags);
   if (compiled.isEmpty) return;
   for (let i = 0; i < cards.length; i++) cards[i]!.keeps = compiled.matches(toSearchableEntry(oracles[i]!));
 }
@@ -1617,7 +1623,13 @@ function applyKeepQuery(cards: SimCard[], oracles: readonly OracleCard[], q: str
  * copies. A card that matches nothing is not an error — it is a deck where that
  * step finds nothing, which is what the trace will show.
  */
-function buildFilters(cards: readonly SimCard[], oracles: readonly OracleCard[], typeGrants: readonly string[], goals: readonly SimGoal[]): SimFilter[] {
+function buildFilters(
+  cards: readonly SimCard[],
+  oracles: readonly OracleCard[],
+  typeGrants: readonly string[],
+  goals: readonly SimGoal[],
+  tags: OracleTagResolver,
+): SimFilter[] {
   const queries = new Set<string>();
   for (const card of cards) collectBehaviorQueries(card.behavior, queries);
   // The goals' criteria (rebuild plan E1) go through the same compile.
@@ -1657,7 +1669,7 @@ function buildFilters(cards: readonly SimCard[], oracles: readonly OracleCard[],
 
   /** One row of the bitmask per variant, for one fully-resolved query string. */
   const fill = (match: Uint8Array, x: number, resolved: string) => {
-    const compiled = compileCardQuery(resolved);
+    const compiled = compileCardQuery(resolved, tags);
     for (let v = 0; v < variants; v++) {
       const base = (x * variants + v) * n;
       const rows = entries[v]!;

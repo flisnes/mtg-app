@@ -1,11 +1,13 @@
+import type { OracleTagResolver } from '@mtg/shared';
 import type { DeckRow, SimDeck } from './simDeck.js';
 
 /**
- * The tag vocabulary, injected: the app passes cardDb/oracleTags.js's
- * Dexie-backed `oracleTagClosure`, the tests pass a map. Returns the tag ids
- * in a slug's subtree, or null when the vocabulary is not loaded.
+ * The tag vocabulary, injected: the app passes the loaded vocabulary's
+ * `resolve`, the tests pass a map. Returns the tag ids in a slug's subtree, or
+ * null when the vocabulary is not loaded. The same function the query parser
+ * takes for `otag:`, under the name this package has always used for it.
  */
-export type OracleTagClosure = (slug: string) => ReadonlySet<number> | null;
+export type OracleTagClosure = OracleTagResolver;
 
 // The half of §11.4's coverage report that `SimDeck.coverage` cannot produce.
 //

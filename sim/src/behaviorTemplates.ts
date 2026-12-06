@@ -239,8 +239,8 @@ export interface TemplateCard {
 /**
  * The starting points that fit this card, most specific first, or an empty
  * list when the tag vocabulary is not loaded (nothing to ask) or none fit.
- * `closure` is oracleTagClosure, passed in so this module stays loadable
- * outside the app (the check rig imports it under plain node).
+ * `closure` is the loaded vocabulary's `resolve`, passed in so this module
+ * stays loadable outside the app (the check rig imports it under plain node).
  */
 export function templatesFor(card: TemplateCard, closure: (slug: string) => ReadonlySet<number> | null): Template[] {
   if (card.tags.length === 0) return [];

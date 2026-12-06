@@ -8,7 +8,7 @@ import {
   type SearchableEntry,
 } from '@mtg/shared';
 import { useOracleTags } from '../cardDb/useOracleTags.js';
-import { mentionsOtag } from '../cardDb/oracleTags.js';
+import { mentionsOtag } from '../cardDb/oracleTagVocabulary.js';
 
 /** Any joined list row: an entry with an id, plus the card and printing it resolved to. */
 interface JoinedRow {
@@ -29,9 +29,9 @@ interface JoinedRow {
  * the DB, which can't produce a `SearchableEntry` to match against.
  */
 export function useEntryMatcher<T extends JoinedRow>(rows: T[] | undefined, query: string): (row: T) => boolean {
-  // `otag:` resolves its slug when the query is parsed, so re-parse once the
-  // tag vocabulary lands. Fetched only once the query asks for a tag.
-  const tagsVersion = useOracleTags(mentionsOtag(query));
+  // What `otag:` resolves against. Fetched only once the query asks for a tag;
+  // the parse below re-runs when it lands.
+  const tags = useOracleTags(mentionsOtag(query));
   const index = useMemo(() => {
     const m = new Map<string, SearchableEntry>();
     rows?.forEach(
@@ -42,11 +42,11 @@ export function useEntryMatcher<T extends JoinedRow>(rows: T[] | undefined, quer
   }, [rows]);
 
   return useMemo(() => {
-    const q = compileCardQuery(query);
+    const q = compileCardQuery(query, tags.resolve);
     if (q.isEmpty) return () => true;
     return (row: T) => {
       const se = index.get(row.entry.id);
       return !!se && q.matches(se);
     };
-  }, [index, query, tagsVersion]);
+  }, [index, query, tags]);
 }

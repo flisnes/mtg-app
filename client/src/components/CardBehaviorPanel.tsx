@@ -98,7 +98,7 @@ import {
   printedRemoval,
   printedToxic,
 } from '@mtg/sim';
-import { oracleTagClosure } from '../cardDb/oracleTags.js';
+import { useOracleTags } from '../cardDb/useOracleTags.js';
 import {
   COMBAT_POLICIES,
   INTERACTION_POLICIES,
@@ -433,7 +433,9 @@ export function CardBehaviorPanel({
   // The same query engine the search bar uses, pointed at this deck. It runs on
   // every keystroke in the criteria box so a typo is a number that drops to
   // zero rather than a rule that quietly does nothing eight turns deep in a
-  // simulation nobody can see into.
+  // simulation nobody can see into. `otag:` resolves against `tags`, so a count
+  // typed before the vocabulary landed corrects itself when it does.
+  const tags = useOracleTags();
   const matcher = useMemo<DeckMatcher>(() => {
     const entries: SearchableEntry[] = [];
     const seen = new Set<string>();
@@ -446,7 +448,7 @@ export function CardBehaviorPanel({
       entries.push(toSearchableEntry(o));
     }
     const one = (q: string) => {
-      const compiled = compileCardQuery(q);
+      const compiled = compileCardQuery(q, tags.resolve);
       if (compiled.isEmpty) return entries.length;
       let n = 0;
       for (const e of entries) if (compiled.matches(e)) n++;
@@ -473,7 +475,7 @@ export function CardBehaviorPanel({
         return { min: min === Infinity ? 0 : min, max, varies: true };
       },
     };
-  }, [rows]);
+  }, [rows, tags]);
 
   // The panel is a tab on a page now, not a sheet with its own scroll, so a
   // card opened from far down the list would open its editor off screen.
@@ -924,7 +926,8 @@ function BehaviorEditor({
   // a shipped one, a guess from the tags is a step backwards. And not for one
   // read by hand and found to have nothing worth writing yet.
   const gaps = openGaps(card);
-  const starts: Template[] = active || card.idle ? [] : templatesFor(card, oracleTagClosure);
+  const tags = useOracleTags();
+  const starts: Template[] = active || card.idle ? [] : templatesFor(card, tags.resolve);
   const use = (b: CardBehavior) => {
     setRules(b.rules.map((r) => ({ ...r, steps: [...r.steps] })));
     setCast((b.cast ?? []).map((c) => ({ ...c })));

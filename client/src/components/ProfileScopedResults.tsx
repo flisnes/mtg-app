@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { Finish, OracleCard } from '@mtg/shared';
 import { compileCardQuery, rowPrintingSummary, toSearchableEntry } from '@mtg/shared';
 import { useOracleTags } from '../cardDb/useOracleTags.js';
-import { mentionsOtag } from '../cardDb/oracleTags.js';
+import { mentionsOtag } from '../cardDb/oracleTagVocabulary.js';
 import { CardSheet } from './CardSheet.js';
 import type { CardItem } from './CardViews.js';
 import { ResultsList, resultCount } from './ResultsList.js';
@@ -47,12 +47,12 @@ export function ProfileScopedResults({
   const { have: iHave, own: iOwn } = useMyCollection();
   const [sort, setSort] = useCardSort('profile');
   const [info, setInfo] = useState<InfoTarget | null>(null);
-  // Re-parse once the `otag:` vocabulary lands; see useEntryMatcher.
-  const tagsVersion = useOracleTags(mentionsOtag(query));
+  // What `otag:` resolves against; see useEntryMatcher.
+  const tags = useOracleTags(mentionsOtag(query));
 
   const items = useMemo(() => {
     if (!lists) return [];
-    const q = compileCardQuery(query);
+    const q = compileCardQuery(query, tags.resolve);
     // Each line names the printing it's about, so `set:` and the printing-level
     // `is:` keywords filter that copy — same as they do on your own lists.
     const matchesQuery = (oracle: OracleCard | undefined, line: { scryfallId: string | null; finish?: Finish }) =>
@@ -96,7 +96,7 @@ export function ProfileScopedResults({
       });
     }
     return sortCards(out, (o) => o.fields, sort).map((o) => o.item);
-  }, [lists, cards, query, showTrade, showWish, sort, iWant, iHave, iOwn, tagsVersion]);
+  }, [lists, cards, query, showTrade, showWish, sort, iWant, iHave, iOwn, tags]);
 
   const loading = !lists && !error;
 

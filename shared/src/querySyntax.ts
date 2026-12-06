@@ -38,7 +38,7 @@ import {
 //   otag:removal  function:ramp   Scryfall Tagger oracle tag — what the card
 //                     *does*. Matches the tag's whole subtree, so `otag:removal`
 //                     also finds everything tagged `removal-destroy`, `burn
-//                     creature`, … See setOracleTagResolver below.
+//                     creature`, … See OracleTagResolver below.
 //
 // Terms combine like they do on Scryfall: whitespace means AND, `or` means OR
 // (`and` may be spelled out too), parentheses group, and `-` negates either a
@@ -207,20 +207,21 @@ export function toSearchableEntry(card: OracleCard, printings: PrintingSummary =
 }
 
 /**
- * Resolves an `otag:` slug to the set of tag indices that count as a match —
- * the tag itself plus everything under it. Injected rather than imported so
- * this module stays free of IndexedDB and network dependencies (it runs in the
- * import worker and in every list filter); cardDb/oracleTags.ts registers the
- * real one once the vocabulary has loaded.
+ * Resolves an `otag:` slug to the set of tag indices that count as a match:
+ * the tag itself plus everything under it. An argument to the parse, so a query
+ * means the same thing whenever and wherever it is parsed: the caller holds the
+ * vocabulary it parsed against, and a parse cannot run ahead of a load nobody
+ * waited for. It also keeps this module free of IndexedDB and network
+ * dependencies (it runs in the import worker and in every list filter). The
+ * client's vocabulary is cardDb/oracleTags.ts.
  *
- * Null, or a null return, means "no such tag": the term is dropped and the text
- * falls back to a name search, exactly as a mistyped `is:` keyword does.
+ * A null return means "no such tag": the term is dropped and the text falls
+ * back to a name search, exactly as a mistyped `is:` keyword does.
  */
-let oracleTagResolver: ((slug: string) => ReadonlySet<number> | null) | null = null;
+export type OracleTagResolver = (slug: string) => ReadonlySet<number> | null;
 
-export function setOracleTagResolver(fn: ((slug: string) => ReadonlySet<number> | null) | null): void {
-  oracleTagResolver = fn;
-}
+/** For a caller with no tag vocabulary: every `otag:` term reads as name text. */
+export const NO_ORACLE_TAGS: OracleTagResolver = () => null;
 
 const STRING_FIELDS: Record<string, 'name' | 'oracle' | 'type'> = {
   n: 'name',
@@ -282,7 +283,7 @@ type LexToken = { t: 'lparen' | 'rparen' | 'and' | 'or' | 'not' } | { t: 'term';
 const TOKEN = /^(-)?(?:([a-zA-Z]+)(!=|>=|<=|>|<|:|=))?("([^"]*)"|[^\s"()]+)/;
 const HALF_TYPED_FIELD = /^([a-zA-Z]+)(!=|>=|<=|>|<|:|=)$/;
 
-function lex(source: string): LexToken[] {
+function lex(source: string, tags: OracleTagResolver): LexToken[] {
   const out: LexToken[] = [];
   let i = 0;
   while (i < source.length) {
@@ -323,12 +324,15 @@ function lex(source: string): LexToken[] {
         continue;
       }
       // A known field with the value still unwritten ("o:", "mv>=") matches
-      // everything rather than becoming name text mid-keystroke.
-      const half = !field && HALF_TYPED_FIELD.exec(value);
+      // everything rather than becoming name text mid-keystroke. The test is
+      // on the whole token: TOKEN reads `mv>=` as field `mv`, operator `>` and
+      // a value of `=`, which is a field, so looking only at field-less values
+      // let that one through as a name search for "mv".
+      const half = HALF_TYPED_FIELD.exec(field ? `${field}${op}${value}` : value);
       if (half && KNOWN_FIELDS.has(half[1]!.toLowerCase())) continue;
     }
 
-    const term = field && op ? fieldTerm(field, op, value, negate) : null;
+    const term = field && op ? fieldTerm(field, op, value, negate, tags) : null;
     if (term) out.push({ t: 'term', term });
     else if (!field) out.push({ t: 'term', term: { kind: 'name', value: normalizeName(value), negate } });
     else
@@ -404,12 +408,13 @@ function parseUnary(c: Cursor): QueryNode | null {
   return t.t === 'term' ? t.term : null;
 }
 
-export function parseSearchQuery(raw: string): ParsedQuery {
+/** `tags` is what `otag:` resolves against; NO_ORACLE_TAGS when there is no vocabulary. */
+export function parseSearchQuery(raw: string, tags: OracleTagResolver): ParsedQuery {
   // Close an unfinished quote so a half-typed phrase parses as that phrase.
   let source = raw;
   if ((raw.match(/"/g)?.length ?? 0) % 2 === 1) source += '"';
 
-  const c: Cursor = { toks: lex(source), i: 0 };
+  const c: Cursor = { toks: lex(source, tags), i: 0 };
   const parts: QueryNode[] = [];
   while (c.i < c.toks.length) {
     const before = c.i;
@@ -455,7 +460,7 @@ function namePhrasesOf(node: QueryNode | null): string[] {
   }
 }
 
-function fieldTerm(field: string, op: string, value: string, negate: boolean): QueryTerm | null {
+function fieldTerm(field: string, op: string, value: string, negate: boolean, tags: OracleTagResolver): QueryTerm | null {
   const stringKind = STRING_FIELDS[field];
   if (stringKind) {
     if (op !== ':' && op !== '=') return null;
@@ -523,7 +528,7 @@ function fieldTerm(field: string, op: string, value: string, negate: boolean): Q
     if (op !== ':' && op !== '=') return null;
     // Tag slugs are lowercase and hyphenated. Accept the spaced spelling too,
     // so a quoted `otag:"spot removal"` finds `spot-removal` like Scryfall does.
-    const ids = oracleTagResolver?.(value.trim().toLowerCase().replace(/\s+/g, '-')) ?? null;
+    const ids = tags(value.trim().toLowerCase().replace(/\s+/g, '-'));
     if (!ids) return null;
     return { kind: 'otag', ids, negate };
   }
@@ -782,9 +787,13 @@ const IS_KEYWORDS: Record<string, (e: SearchableEntry) => boolean> = {
  * change, then run `matches` per keystroke (parsing is cheap; normalising isn't).
  * `isEmpty` lets a blank query short-circuit and keep rows whose card is missing
  * from the DB — which otherwise can't produce a `SearchableEntry` to match.
+ * `tags` is what `otag:` resolves against; NO_ORACLE_TAGS when there is none.
  */
-export function compileCardQuery(query: string): { isEmpty: boolean; matches: (entry: SearchableEntry) => boolean } {
-  const parsed = parseSearchQuery(query.trim());
+export function compileCardQuery(
+  query: string,
+  tags: OracleTagResolver,
+): { isEmpty: boolean; matches: (entry: SearchableEntry) => boolean } {
+  const parsed = parseSearchQuery(query.trim(), tags);
   return { isEmpty: parsed.root === null, matches: (entry) => matchesQuery(entry, parsed) };
 }
 

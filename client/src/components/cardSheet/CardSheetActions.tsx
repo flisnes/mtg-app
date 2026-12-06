@@ -1,5 +1,4 @@
-import type { OracleCard } from '@mtg/shared';
-import { canJoinCommandZone, isCompanion } from '../../deck/legality.js';
+import type { DeckBoard, OracleCard } from '@mtg/shared';
 import { Icon } from '../icons.js';
 import type { ModeFlags } from './modeFlags.js';
 import type { CardSheetActionFns } from './save.js';
@@ -11,7 +10,6 @@ import { LIST_META, LIST_ORDER, addLabel, type ListKind } from './types.js';
  */
 export function CardSheetActions({
   flags,
-  oracleCard,
   commandZone,
   busy,
   added,
@@ -24,7 +22,6 @@ export function CardSheetActions({
   onClose,
 }: {
   flags: ModeFlags;
-  oracleCard: OracleCard;
   commandZone: readonly OracleCard[];
   busy: boolean;
   added: { list: ListKind } | null;
@@ -36,12 +33,12 @@ export function CardSheetActions({
   actions: CardSheetActionFns;
   onClose: () => void;
 }) {
-  const { mode, addTo, deckAdd, listAddKind } = flags;
+  const { mode, addTo, deckAdd, listAddKind, addBoards } = flags;
   const { save, startAdd } = actions;
-  // The deck-board buttons only make sense adding a real card into a real deck;
-  // Commander swaps the sideboard for the command zone and the companion.
-  const deckBoards = flags.deckAddIsDeck && !flags.cardIsToken;
-  const commanderAdd = deckBoards && addTo.kind === 'deck' && addTo.format === 'commander';
+  // Which zones this add may land on is addBoards' call (deck/boards.ts), the
+  // same one a search row's quick-add buttons read. The first is the primary
+  // button; every other one on offer gets a button of its own.
+  const offers = (board: DeckBoard) => addBoards.indexOf(board) > 0;
 
   return (
     <>
@@ -115,23 +112,23 @@ export function CardSheetActions({
               Cancel
             </button>
           )}
-          {commanderAdd && canJoinCommandZone(oracleCard, commandZone) && (
+          {offers('commander') && (
             <button onClick={() => void save('commander')} disabled={busy}>
               {commandZone.length === 1 ? 'Add as second commander' : 'Add as commander'}
             </button>
           )}
-          {commanderAdd && isCompanion(oracleCard) && (
+          {offers('companion') && (
             <button onClick={() => void save('companion')} disabled={busy}>
               Set as companion
             </button>
           )}
           {/* Commander has no sideboard: its companion has the button above. */}
-          {deckBoards && !commanderAdd && (
+          {offers('side') && (
             <button onClick={() => void save('side')} disabled={busy}>
               Add to sideboard
             </button>
           )}
-          {deckBoards && (
+          {offers('maybe') && (
             <button onClick={() => void save('maybe')} disabled={busy}>
               Add to considering
             </button>
@@ -141,7 +138,7 @@ export function CardSheetActions({
               Set as companion
             </button>
           )}
-          {flags.deckAddIsDeck && flags.cardIsToken ? (
+          {addBoards[0] === 'token' ? (
             <button className="primary" onClick={() => void save('token')} disabled={busy}>
               Add to tokens
             </button>

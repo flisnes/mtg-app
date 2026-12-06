@@ -2,6 +2,12 @@
 
 Testers: the app shows an "Update now" banner when a new version is published.
 
+## 0.202.6
+
+- **Fixed: a deck's value is the same number everywhere.** The Decks list and a deck's value chart counted the Considering pile (and any priced tokens), while the deck's own header left them out. One dual land you were only considering could make the list and the chart read thousands above the header. All three now count the same cards: what the deck asks you to bring, without tokens, Considering or lands-box basics. On the chart, a card joins the line the day it moves out of Considering and leaves it the day it moves back.
+- **Fixed: quick-add from search only offers zones the card can go to.** Searching from a Commander deck, every result row had a +Cmdr button, so a Storm Crow could be seated as your commander (tempting, but no) and a third card could be pushed into a full command zone. Tokens got +Main and +Maybe, and the `+` key put a token in the mainboard. The row now offers what the card sheet offers: +Cmdr only for a card that can be the commander or pair with the one already there, and a single +Token for tokens.
+- **Under the hood: each rule lives in one place.** "Which cards count" and "where may this card go" were each written out in several spots that had drifted apart. Each is now one function with tests, and every screen reads it.
+
 ## 0.202.5
 
 - **Fixed: a garbled reply from the server no longer breaks a screen.** The app used to take whatever the sync and trade server sent back at its word. A reply that was not what it should be (a hotel Wi-Fi sign-in page answering in the server's place, or a server out of step with the app) could surface as a raw error like "Unexpected token '<'", or fail later inside the screen trying to draw it. Every reply is now checked the moment it arrives. One that does not fit shows "The server sent a reply this app could not read", sync keeps your changes and tries again, and the rest of the app carries on. Counterspell, not board wipe.

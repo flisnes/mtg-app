@@ -1,12 +1,13 @@
-import type {
-  CollectionEntry,
-  Condition,
-  DeckCard,
-  Finish,
-  OracleCard,
-  Priced,
-  Printing,
-  WishlistEntry,
+import {
+  countsAsNeeded,
+  type CollectionEntry,
+  type Condition,
+  type DeckCard,
+  type Finish,
+  type OracleCard,
+  type Priced,
+  type Printing,
+  type WishlistEntry,
 } from '@mtg/shared';
 import { bulkGetPresent, db } from './schema.js';
 import { withPrices } from '../cardDb/prices.js';
@@ -180,7 +181,7 @@ export function deckWishlistCandidates(
 ): MissingCard[] {
   // Tokens aren't shopping list material, nor are cards you're only
   // considering, and "any basic" is already covered by the lands box.
-  const wanted = slots.filter((dc) => !dc.anyBasic && dc.board !== 'token' && dc.board !== 'maybe');
+  const wanted = slots.filter((dc) => !dc.anyBasic && countsAsNeeded(dc.board));
   const slotsFor = groupBy(wanted, (dc) => dc.oracleId);
   const needed = new Map<string, number>();
   const names = new Map<string, string>();

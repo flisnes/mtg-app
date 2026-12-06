@@ -1,5 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { DAY_MS, type Finish, type PriceHistory, type UserEvent, type UserEventKind } from '@mtg/shared';
+import {
+  countsAsNeeded,
+  countsTowardValue,
+  DAY_MS,
+  type DeckCard,
+  type Finish,
+  type PriceHistory,
+  type UserEvent,
+  type UserEventKind,
+} from '@mtg/shared';
 import { db } from '../db/schema.js';
 import { useCollectionEntries, usePriceHistories } from '../db/collectionSnapshot.js';
 import { getPricesByIds, priceForFinish, type CardPrice } from '../cardDb/prices.js';
@@ -283,29 +292,52 @@ export function useCollectionValueSeries(): CollectionValueSeries | null | undef
 }
 
 /**
+ * What a container's chart replays: the slots its worth counts and the filing
+ * log cut down to the same zones. Both halves ask countsTowardValue's question,
+ * which is the one the header total asks, so the chart's last point lands on the
+ * header instead of on a deck that still has its Considering pile in it.
+ *
+ * The log has to be cut too, not only the slots: the starting stock is derived
+ * from today's holdings minus the moves in the window, so an add left in for a
+ * slot that was dropped would put that card straight back on the line. Cut by
+ * zone, a card promoted out of Considering steps the line up on the day it
+ * joined the deck, since a board move is logged as a leave and an arrival.
+ */
+export function containerValueInputs(
+  cards: readonly DeckCard[],
+  events: readonly UserEvent[],
+): { entries: { scryfallId: string; finish: Finish; quantity: number }[]; events: UserEvent[] } {
+  return {
+    entries: cards
+      .filter((c) => c.scryfallId && countsTowardValue(c))
+      .map((c) => ({ scryfallId: c.scryfallId!, finish: c.finish ?? 'nonfoil', quantity: c.quantity })),
+    // An event from before boards were logged has none: that was the mainboard.
+    events: events.filter((e) => countsAsNeeded(e.board)),
+  };
+}
+
+/**
  * The same series for one deck, binder or box: the copies filed there, replayed
- * through that container's own add/remove log. "Any printing" basics and token
- * slots are left out for the same reason they're left out of the header total —
- * nobody prices a lands-box Island.
+ * through that container's own add/remove log. Tokens, Considering and "any
+ * printing" basics are left out, exactly as the header total leaves them out
+ * (see containerValueInputs).
  *
  * Filing a card costs nothing, so the cost basis has to come from somewhere
  * else: the collection's acquisitions, averaged per printing and finish.
  */
 export function useContainerValueSeries(deckId: string): CollectionValueSeries | null | undefined {
   return useLiveQuery(async () => {
-    const [cards, events] = await Promise.all([
+    const [cards, log] = await Promise.all([
       db.deckCards.where('deckId').equals(deckId).toArray(),
       db.events.where('deckId').equals(deckId).toArray(),
     ]);
+    const { entries, events } = containerValueInputs(cards, log);
     // Only this container's cards need a cost basis: read their oracles' logs
     // (indexed) rather than every collection.add ever made.
     const oracleIds = [...new Set([...cards.map((c) => c.oracleId), ...events.map((e) => e.oracleId)])];
     const acquisitions = (await db.events.where('oracleId').anyOf(oracleIds).toArray()).filter(
       (e) => e.kind === 'collection.add',
     );
-    const entries = cards
-      .filter((c) => c.scryfallId && !c.anyBasic && c.board !== 'token')
-      .map((c) => ({ scryfallId: c.scryfallId!, finish: c.finish ?? 'nonfoil', quantity: c.quantity }));
     const ids = [
       ...new Set([
         ...entries.map((e) => e.scryfallId),

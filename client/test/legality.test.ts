@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DeckBoard, OracleCard } from '@mtg/shared';
 import { checkDeckLegality, type LegalityCard } from '../src/deck/legality.js';
-import { boardForFormat, boardOptions } from '../src/deck/boards.js';
+import { addBoards, boardForFormat, boardOptions } from '../src/deck/boards.js';
 
 const card = (name: string, extra: Partial<OracleCard> = {}): OracleCard =>
   ({
@@ -71,6 +71,54 @@ describe('companion and considering', () => {
     expect(boardForFormat('side', plains, true, false)).toBe('maybe');
     expect(boardForFormat('companion', lurrus, false, false)).toBe('side');
     expect(boardForFormat('main', plains, true, false)).toBeUndefined();
+  });
+});
+
+describe('where an add may put a card', () => {
+  const bear = card('Grizzly Bears');
+  const goblin = card('Goblin', { typeLine: 'Token Creature — Goblin' });
+  const partnerA = card('Partner A', { typeLine: 'Legendary Creature — Human', oracleText: 'Partner' });
+  const partnerB = card('Partner B', { typeLine: 'Legendary Creature — Elf', oracleText: 'Partner' });
+  const edh = (o: OracleCard, commandZone: OracleCard[] = []) => addBoards({ card: o, format: 'commander', commandZone });
+
+  it('the command zone is only offered to a card that may sit there', () => {
+    expect(edh(bear)).not.toContain('commander');
+    expect(edh(commander)).toContain('commander');
+    // One commander in: only a card that pairs with them gets in beside them.
+    expect(edh(partnerB, [partnerA])).toContain('commander');
+    expect(edh(commander, [partnerA])).not.toContain('commander');
+    // Two is the ceiling, even for a third partner.
+    expect(edh(card('Partner C', { typeLine: 'Legendary Creature — Orc', oracleText: 'Partner' }), [partnerA, partnerB])).not.toContain('commander');
+  });
+
+  it('no command zone outside Commander, no sideboard inside it', () => {
+    expect(addBoards({ card: commander, format: 'modern', commandZone: [] })).toEqual(['main', 'side', 'maybe']);
+    expect(edh(commander)).toEqual(['main', 'maybe', 'commander']);
+    // A deck whose format has not loaded yet reads as "not Commander".
+    expect(addBoards({ card: commander, commandZone: [] })).toEqual(['main', 'side', 'maybe']);
+  });
+
+  it('a token only ever goes to the token zone, and a plain add lands there', () => {
+    expect(edh(goblin)).toEqual(['token']);
+    expect(addBoards({ card: goblin, format: 'modern', commandZone: [] })[0]).toBe('token');
+  });
+
+  it('a binder or box is one pile, tokens included', () => {
+    expect(addBoards({ card: goblin, containerKind: 'box', commandZone: [] })).toEqual(['main']);
+    expect(addBoards({ card: lurrus, containerKind: 'binder', format: 'commander', commandZone: [] })).toEqual(['main']);
+  });
+
+  it('agrees with the zones a slot may move to once it is in the deck', () => {
+    // Every zone an add offers must be one the same card could be moved to.
+    for (const o of [bear, commander, lurrus, goblin]) {
+      for (const commanderDeck of [true, false]) {
+        const open = boardOptions({ cards: [o], commanderDeck, commandZone: [] })
+          .filter((z) => !z.refusal)
+          .map((z) => z.board);
+        const offered = addBoards({ card: o, format: commanderDeck ? 'commander' : 'modern', commandZone: [] });
+        expect(open).toEqual(expect.arrayContaining(offered));
+      }
+    }
   });
 });
 

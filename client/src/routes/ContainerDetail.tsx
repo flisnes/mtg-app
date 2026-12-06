@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { holdsCopy, MAX_DECK_NAME_LENGTH, isMarkerCard, type ContainerKind, type OracleCard, type Priced } from '@mtg/shared';
+import { countsAsNeeded, holdsCopy, MAX_DECK_NAME_LENGTH, isMarkerCard, type ContainerKind, type OracleCard, type Priced } from '@mtg/shared';
 import { db } from '../db/schema.js';
 import { getOracleCardsByIds, getPrintingsByIds, deckWishlistCandidates, type MissingCard } from '../db/queries.js';
 import {
@@ -207,7 +207,7 @@ function ContainerPage({ kind }: { kind: ContainerKind }) {
   const summary = useMemo(() => {
     // Tokens never count toward "cards" — they're a separate, uncounted list —
     // and neither do the cards you're only considering.
-    const counted = rows.filter((r) => r.board !== 'token' && r.board !== 'maybe');
+    const counted = rows.filter((r) => countsAsNeeded(r.board));
     const byOracle = new Map<string, { need: number; owned: number }>();
     let need = 0;
     let have = 0;
@@ -233,10 +233,10 @@ function ContainerPage({ kind }: { kind: ContainerKind }) {
   // Worth leads with the copies you own — the money actually sitting here — and
   // names the gap separately, rather than quoting a total you don't hold.
   const value = useMemo(() => {
-    const counted = rows.filter((r) => r.board !== 'token' && r.board !== 'maybe');
-    if (counted.length === 0) return undefined;
-    // A slot that asks for a foil is worth the foil price.
-    return containerValue(counted.map((r) => ({ ...r, printing: pricedForFinish(r.printing, r.finish ?? 'nonfoil') })));
+    if (rows.length === 0) return undefined;
+    // Which slots count is containerValue's call, the same one the list page
+    // and the chart make. A slot that asks for a foil is worth the foil price.
+    return containerValue(rows.map((r) => ({ ...r, printing: pricedForFinish(r.printing, r.finish ?? 'nonfoil') })));
   }, [rows]);
   const ownedWorth = valueText(value?.owned);
   const missingWorth = value && valueText(missingValue(value));

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import type { ContainerKind } from '@mtg/shared';
+import { countsTowardValue, type ContainerKind, type DeckBoard } from '@mtg/shared';
 import { db } from '../db/schema.js';
 import { containerKind } from '../deck/containers.js';
 import { getOracleCardsByIds, getPrintingsByIds } from '../db/queries.js';
@@ -124,6 +124,8 @@ export interface ContainerValue {
 interface ValueSlot {
   oracleId: string;
   quantity: number;
+  /** The zone the slot sits in: tokens and Considering are worth nothing here. */
+  board?: DeckBoard;
   /** Copies of this oracle card owned, across every printing. */
   owned: number;
   /** "Any printing" basic land — free, and no claim on the collection. */
@@ -143,12 +145,16 @@ function addValue(into: ContainerValue, from: ContainerValue): void {
   into.listed.usd += from.listed.usd;
 }
 
-/** Split a container's slots into what you own and what the full list is worth. */
+/**
+ * Split a container's slots into what you own and what the full list is worth.
+ * Which slots count is decided here and nowhere else (countsTowardValue), so the
+ * deck's header and its row on the list page cannot answer differently.
+ */
 export function containerValue(slots: ValueSlot[]): ContainerValue {
   const value = emptyValue();
-  // "Any printing" basics are worth nothing on either side of the ledger: you
-  // never bought them for this deck, and nobody prices a lands-box Island.
-  const counted = slots.filter((s) => !s.anyBasic);
+  // Tokens and Considering are not the deck, and "any printing" basics are worth
+  // nothing on either side of the ledger: you never bought them for this deck.
+  const counted = slots.filter(countsTowardValue);
   // One copy in the collection covers one slot, so spend a pool per oracle card:
   // the same card in a mainboard and a sideboard isn't two copies you own.
   const pool = new Map<string, number>();
@@ -201,6 +207,7 @@ export function useContainersValue(kind: ContainerKind): ContainersValue | undef
       list.push({
         oracleId: c.oracleId,
         quantity: c.quantity,
+        board: c.board,
         owned: ownership.lookup(c.oracleId).qty,
         ...(c.anyBasic ? { anyBasic: true } : {}),
         // A slot asking for a foil is worth the foil price, not the nonfoil one.

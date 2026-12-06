@@ -32,6 +32,19 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_RECENT: ChangelogEntry[] = [
   {
+    version: '0.202.6',
+    changes: [
+      {
+        kind: 'fixed',
+        text: 'The value of a deck now matches between its header, the Decks list and its value chart. The list and the chart used to count the Considering pile.',
+      },
+      {
+        kind: 'fixed',
+        text: 'Quick-add buttons on search results only offer zones the card can go to: +Cmdr for a card that can be your commander, +Token for tokens.',
+      },
+    ],
+  },
+  {
     version: '0.202.5',
     changes: [
       {

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { COLORS, holdsCopy, normalizeColors, type Color, type Deck, type DeckCard, type OracleCard } from '@mtg/shared';
+import { COLORS, countsAsNeeded, holdsCopy, normalizeColors, type Color, type Deck, type DeckCard, type OracleCard } from '@mtg/shared';
 import { getOracleCardsByIds } from '../db/queries.js';
 import { useContainers } from '../db/collectionSnapshot.js';
 import { needsColorChoice } from './legality.js';
@@ -29,7 +29,7 @@ function sideSize(cards: DeckCard[]): number {
 function deckColors(cards: DeckCard[], oracles: Map<string, SummaryOracle>): Color[] {
   const present = new Set<Color>();
   for (const card of cards) {
-    if (card.board === 'token' || card.board === 'maybe') continue;
+    if (!countsAsNeeded(card.board)) continue;
     const o = oracles.get(card.oracleId);
     for (const c of o?.colorIdentity ?? []) present.add(c);
     if (card.board === 'commander' && card.chosenColor && o && needsColorChoice(o)) present.add(card.chosenColor);

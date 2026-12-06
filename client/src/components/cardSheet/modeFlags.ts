@@ -1,6 +1,6 @@
-import type { OracleCard } from '@mtg/shared';
-import { boardOptions, type BoardOption } from '../../deck/boards.js';
-import { isBasicLand, isNonDeckCard } from '../../deck/legality.js';
+import type { DeckBoard, OracleCard } from '@mtg/shared';
+import { addBoards as addBoardsFor, boardOptions, type BoardOption } from '../../deck/boards.js';
+import { isBasicLand } from '../../deck/legality.js';
 import type { AddTarget, DeckSlotEdit, ListKind, SessionCardValues, SheetMode } from './types.js';
 
 /** What the sheet was opened as, plus the two things that change it in place:
@@ -49,8 +49,9 @@ export interface ModeFlags {
   wishAdd: boolean;
   deckAdd: boolean;
   deckAddIsDeck: boolean;
-  /** A token, emblem or art card: only ever goes in a deck's token board. */
-  cardIsToken: boolean;
+  /** The zones an add into a deck, binder or box may land on, the default one
+   *  first (see addBoards). Empty when the sheet is not adding into one. */
+  addBoards: DeckBoard[];
   /** A basic land that may sit on "any printing" (from the lands box). */
   basicAny: boolean;
   basicAnyDefault: boolean;
@@ -95,7 +96,12 @@ export function modeFlags(input: ModeInput, oracleCard: OracleCard, commandZone:
   const wishAdd = mode === 'add' && addTo.kind === 'wishlist';
   const deckAdd = mode === 'add' && addTo.kind === 'deck';
   const deckAddIsDeck = addsToDeck(mode, addTo);
-  const cardIsToken = isNonDeckCard(oracleCard);
+  // The same answer a search row's quick-add buttons get, so the two ways of
+  // adding a card can't disagree about where it may go.
+  const addBoards =
+    deckAdd && addTo.kind === 'deck'
+      ? addBoardsFor({ card: oracleCard, containerKind: addTo.containerKind, format: addTo.format, commandZone })
+      : [];
   // Basic lands in a container can be "any printing": whatever's on top of the
   // lands box. Offered when filing a basic into a container or editing such a
   // slot; the default when the container is a deck, since nobody sleeves 24
@@ -142,7 +148,7 @@ export function modeFlags(input: ModeInput, oracleCard: OracleCard, commandZone:
     wishAdd,
     deckAdd,
     deckAddIsDeck,
-    cardIsToken,
+    addBoards,
     basicAny,
     basicAnyDefault,
     zones,

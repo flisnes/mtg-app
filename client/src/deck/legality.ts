@@ -1,4 +1,4 @@
-import { COLOR_NAME, isNonDeckCard, isUncheckedFormat, type Color, type DeckBoard, type DeckFormat, type Format, type OracleCard } from '@mtg/shared';
+import { COLOR_NAME, countsAsNeeded, isNonDeckCard, isUncheckedFormat, type Color, type DeckBoard, type DeckFormat, type Format, type OracleCard } from '@mtg/shared';
 
 // Deck legality checking. Covers per-card format legality (banned / not-legal /
 // restricted), the common construction rules (deck size, copy limits, singleton
@@ -360,7 +360,7 @@ export function checkDeckLegality(format: DeckFormat | undefined, allCards: Lega
   // play: neither is part of the deck being built, so both are exempt from
   // every rule below (size, copy limits, legality, color identity,
   // isNonDeckCard's "no tokens in the deck" check).
-  const cards = allCards.filter((c) => c.board !== 'token' && c.board !== 'maybe');
+  const cards = allCards.filter((c) => countsAsNeeded(c.board));
   // Commander has no sideboard. A slot still sitting in one (a deck from before
   // the Companion zone, before it was tidied) is scratch space, not the deck.
   const playing = rule.commander ? cards.filter((c) => c.board !== 'side') : cards;

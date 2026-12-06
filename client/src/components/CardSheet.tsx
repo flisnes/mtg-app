@@ -645,7 +645,6 @@ export function CardSheet(props: CardSheetProps) {
 
         <CardSheetActions
           flags={flags}
-          oracleCard={oracleCard}
           commandZone={commandZone}
           busy={busy}
           added={added}

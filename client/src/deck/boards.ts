@@ -2,10 +2,11 @@ import { countsTowardDeck, type ContainerKind, type DeckBoard, type DeckFormat, 
 import { canJoinCommandZone, isCompanion, isNonDeckCard } from './legality.js';
 import { sumQty } from '../util/groupBy.js';
 
-// A deck's zones, and the one set of rules for moving a slot between them.
-// Both the card sheet's zone picker and the multi-select "Move to…" read this,
-// so a card that can't be your commander is refused the same way, with the same
-// wording, wherever you try it from.
+// A deck's zones, and the one set of rules for putting a card in one: adding it
+// (addBoards) and moving it afterwards (boardOptions). The card sheet, the
+// search rows' quick-adds and the multi-select "Move to…" all read this, so a
+// card that can't be your commander is refused the same way wherever you try it
+// from.
 
 /** Zone names for headings, buttons and pickers. */
 export const BOARD_LABEL: Record<DeckBoard, string> = {
@@ -32,6 +33,43 @@ export const BOARD_NOUN: Record<DeckBoard, string> = {
 export function scanBoards(containerKind: ContainerKind | undefined, format: DeckFormat | undefined): DeckBoard[] {
   if ((containerKind ?? 'deck') !== 'deck') return ['main'];
   return format === 'commander' ? ['main', 'maybe', 'commander'] : ['main', 'side', 'maybe'];
+}
+
+/**
+ * Where an add may put this card, in the order the choice is offered. The first
+ * zone is where a plain add lands (the sheet's primary button, a result row's
+ * first button, the `+` key); the rest are the alternatives beside it.
+ *
+ * The rules are boardOptions' rules, asked before the slot exists:
+ *  - Storage is one pile.
+ *  - A token, emblem or art card only ever goes in the token zone.
+ *  - Commander has no sideboard. Its command zone takes a card only when that
+ *    card may sit there with whoever is in it already (canJoinCommandZone), and
+ *    its companion seat only a card with a Companion ability.
+ */
+export function addBoards({
+  card,
+  containerKind,
+  format,
+  commandZone,
+}: {
+  card: OracleCard;
+  /** Absent = a deck, like every row written before storage existed. */
+  containerKind?: ContainerKind;
+  /** The deck's format, once known. Unknown reads as "not Commander". */
+  format?: DeckFormat;
+  /** Who is in the command zone already. Only read for a Commander deck. */
+  commandZone: readonly OracleCard[];
+}): DeckBoard[] {
+  if ((containerKind ?? 'deck') !== 'deck') return ['main'];
+  if (isNonDeckCard(card)) return ['token'];
+  if (format !== 'commander') return ['main', 'side', 'maybe'];
+  return [
+    'main',
+    'maybe',
+    ...(canJoinCommandZone(card, commandZone) ? (['commander'] as const) : []),
+    ...(isCompanion(card) ? (['companion'] as const) : []),
+  ];
 }
 
 /**

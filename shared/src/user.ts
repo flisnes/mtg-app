@@ -179,8 +179,29 @@ export type DeckBoard = 'main' | 'side' | 'commander' | 'companion' | 'maybe' | 
 /** Every DeckBoard, for sanitizers that check a value off the wire. */
 export const DECK_BOARDS: readonly DeckBoard[] = ['main', 'side', 'commander', 'companion', 'maybe', 'token'];
 
+// "Does this slot count?" has three answers, and they are all here. Ask one of
+// these by name instead of comparing boards in place: the day two call sites
+// spell the rule differently is the day a header and its chart disagree.
+
 /** The zones that make up the deck you sit down with: its card count. */
 export const countsTowardDeck = (board: unknown): boolean => board === 'main' || board === 'commander';
+
+/**
+ * The zones a deck asks you to bring: everything but its tokens (a separate,
+ * uncounted list) and Considering (cards you might play). Wider than
+ * countsTowardDeck on purpose, since a sideboard and a companion are cardboard
+ * you need too. "55/65 owned", the shopping list, the deck's colours and the
+ * legality check all read this.
+ */
+export const countsAsNeeded = (board: unknown): boolean => board !== 'token' && board !== 'maybe';
+
+/**
+ * The slots a container's worth adds up: the needed ones, minus "any printing"
+ * basics (nobody prices a lands-box Island). The header total, the list page
+ * and the value chart all read this, so they cannot drift apart.
+ */
+export const countsTowardValue = (slot: { board?: unknown; anyBasic?: boolean }): boolean =>
+  countsAsNeeded(slot.board) && !slot.anyBasic;
 
 /**
  * What a `Deck` row actually is. Decks are lists you brew (format, legality,

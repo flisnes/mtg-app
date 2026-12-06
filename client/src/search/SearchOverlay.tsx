@@ -174,7 +174,7 @@ export function SearchOverlay({ history, recent }: { history: ReactNode; recent:
     [effectiveFilters],
   );
 
-  const { quickAdd, actionsFor, targetHint } = useQuickAdd(target, deckCtx?.format);
+  const { quickAdd, actionsFor, targetHint } = useQuickAdd(target, deckCtx);
 
   // The full set of pills for this context: your own three everywhere, this
   // container's one wherever you're standing on a deck/binder/box, plus the

@@ -86,6 +86,30 @@ describe('modeFlags', () => {
     expect(modeFlags(input({ propsMode: 'deck', deckCard: { ...slot, containerKind: 'binder' } }), lurrus, []).zones).toEqual([]);
   });
 
+  it('an add into a deck offers the zones addBoards allows, the default first', () => {
+    const into = (format: 'commander' | 'modern', o: OracleCard, zone: OracleCard[] = []) =>
+      modeFlags(input({ propsMode: 'add', addTarget: { kind: 'deck', deckId: 'd', format } }), o, zone).addBoards;
+    // A vanilla 2/2 is nobody's commander; a legendary one is.
+    expect(into('commander', bear)).toEqual(['main', 'maybe']);
+    expect(into('commander', lurrus)).toEqual(['main', 'maybe', 'commander', 'companion']);
+    expect(into('modern', bear)).toEqual(['main', 'side', 'maybe']);
+    // A token has one home, whatever the format.
+    const goblin = card('Goblin', { typeLine: 'Token Creature — Goblin' });
+    expect(into('commander', goblin)).toEqual(['token']);
+    expect(into('modern', goblin)).toEqual(['token']);
+  });
+
+  it('storage is one pile, and a list add has no zones at all', () => {
+    const binder = modeFlags(
+      input({ propsMode: 'add', addTarget: { kind: 'deck', deckId: 'b', containerKind: 'binder', format: 'commander' } }),
+      lurrus,
+      [],
+    );
+    expect(binder.addBoards).toEqual(['main']);
+    expect(modeFlags(input({ propsMode: 'add', addTarget: { kind: 'collection' } }), lurrus, []).addBoards).toEqual([]);
+    expect(modeFlags(input({ propsMode: 'deck', deckCard: { id: 's', quantity: 1, board: 'main' } }), lurrus, []).addBoards).toEqual([]);
+  });
+
   it('reads the command zone of the slot deck or the Commander deck being added to', () => {
     expect(commandZoneDeckId(input({ propsMode: 'deck', deckCard: { id: 's', quantity: 1, deckId: 'd', commanderDeck: true } }))).toBe('d');
     expect(commandZoneDeckId(input({ propsMode: 'add', addTarget: { kind: 'deck', deckId: 'c', format: 'commander' } }))).toBe('c');

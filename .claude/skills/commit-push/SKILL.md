@@ -20,10 +20,11 @@ If the subagent reports the build failed, surface the error to the user and do *
 > Steps:
 > 1. `git status` and `git diff` to see what changed. If there is nothing to commit, say so and stop.
 > 2. Decide if this is a **user-facing** change (anything that alters the PWA's behavior/UI in `client/`) or **internal** (docs, tooling, server-only refactor, comments).
-> 3. If user-facing: bump `client/package.json` `version` (patch for small fixes, minor for features — match the scale of the change), and add a newest-first entry to `CHANGELOG.md` under a new `## <version>` heading, written in the existing tester-facing voice (what changed for the user, not the implementation). Keep the MtG-flavored, no-em-dash, concise house style.
-> 4. If any file under `client/` changed, run `npm run build:client` and confirm it passes before committing. If it fails, STOP, do not commit, and report the error.
-> 5. Stage everything (`git add -A`), commit, and push to `main`. If user-facing, tag the version in the commit subject, e.g. `Short summary (v0.34.1)`. End the commit message body with:
+> 3. If user-facing: bump `client/package.json` `version` (patch for small fixes, minor for features — match the scale of the change), and add a newest-first entry to `CHANGELOG.md` under a new `## <version>` heading, written in the existing tester-facing voice (what changed for the user, not the implementation). Also add an entry for the version at the top of `CHANGELOG_RECENT` in `client/src/changelog.ts` (the in-app "What's changed" popup: a sentence or two, tagged `added`/`changed`/`fixed`/`removed`). Keep the MtG-flavored, no-em-dash, concise house style.
+> 4. Run `npm run release-check`. It compares the version, `CHANGELOG.md`, the in-app changelog (`client/src/changelog.ts`) and the licence notices, and the deploy runs the same check, so a failure here is a failed deploy there. Fix what it names (it says how) and run it again. If you cannot, STOP, do not commit, and report its output.
+> 5. If any file under `client/` changed, run `npm run build:client` and confirm it passes before committing. If it fails, STOP, do not commit, and report the error.
+> 6. Stage everything (`git add -A`), commit, and push to `main`. If user-facing, tag the version in the commit subject, e.g. `Short summary (v0.34.1)`. End the commit message body with:
 >    `Co-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>`
-> 6. Report back ONE line: the commit subject and whether the push succeeded (include the pushed SHA).
+> 7. Report back ONE line: the commit subject and whether the push succeeded (include the pushed SHA).
 >
 > Conventions: no em-dashes or florid language, be concise, MtG humor welcome. We intentionally push straight to `main` here — do NOT create a branch.

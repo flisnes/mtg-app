@@ -1,4 +1,4 @@
-import type { MonthlyReadings, PriceHistory } from '@mtg/shared';
+import type { PriceHistory } from '@mtg/shared';
 import { accountsEnabled } from '../account/config.js';
 import { getPrices } from '../account/api.js';
 import { getAccountSession } from '../account/session.js';
@@ -14,26 +14,9 @@ import { mergeHistories, todayKey } from './history.js';
 // nothing archived yet) all just mean "local only".
 //
 // Since v0.198.0 the reply can also carry foil lanes and a monthly deep
-// history; an older server simply leaves them out.
-
-const clean = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : null);
-
-/** A lane off the wire, or undefined when it's missing or malformed. */
-function lane(v: unknown, max: number): (number | null)[] | undefined {
-  return Array.isArray(v) ? v.slice(0, max).map(clean) : undefined;
-}
-
-function cleanMonthly(v: unknown): MonthlyReadings | undefined {
-  if (!v || typeof v !== 'object') return undefined;
-  const m = v as Record<string, unknown>;
-  if (typeof m.startMonth !== 'string' || !/^\d{4}-\d{2}$/.test(m.startMonth)) return undefined;
-  const out: MonthlyReadings = { startMonth: m.startMonth };
-  for (const key of ['eur', 'usd', 'eurFoil', 'usdFoil'] as const) {
-    const cells = lane(m[key], 600);
-    if (cells) out[key] = cells;
-  }
-  return out;
-}
+// history; an older server simply leaves them out. The reply's decoder
+// (account/decode.ts) has already turned every cell into whole cents or null;
+// what is left here is fitting the lanes to one another.
 
 /** The server's history for one printing, or null when unavailable. */
 async function fetchServerHistory(scryfallId: string): Promise<PriceHistory | null> {
@@ -42,21 +25,15 @@ async function fetchServerHistory(scryfallId: string): Promise<PriceHistory | nu
   if (!session) return null;
   try {
     const res = await getPrices(session.token, scryfallId);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(res.startDay) || !Array.isArray(res.eur) || !Array.isArray(res.usd)) {
-      return null;
-    }
-    const eur = res.eur.map(clean);
+    const { eur } = res;
     // A printing the server only knows by the month has no daily window; anchor
     // it at today so local tracking doesn't pad years of empty days behind it.
     const startDay = eur.length ? res.startDay : todayKey();
-    const h: PriceHistory = { scryfallId, startDay, eur, usd: res.usd.slice(0, eur.length).map(clean) };
+    const h: PriceHistory = { scryfallId, startDay, eur, usd: res.usd.slice(0, eur.length) };
     // Foil lanes never run past the nonfoil window.
-    const eurFoil = lane(res.eurFoil, eur.length);
-    const usdFoil = lane(res.usdFoil, eur.length);
-    if (eurFoil) h.eurFoil = eurFoil;
-    if (usdFoil) h.usdFoil = usdFoil;
-    const monthly = cleanMonthly(res.monthly);
-    if (monthly) h.monthly = monthly;
+    if (res.eurFoil) h.eurFoil = res.eurFoil.slice(0, eur.length);
+    if (res.usdFoil) h.usdFoil = res.usdFoil.slice(0, eur.length);
+    if (res.monthly) h.monthly = res.monthly;
     return h;
   } catch {
     return null;

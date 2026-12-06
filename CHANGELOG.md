@@ -2,6 +2,13 @@
 
 Testers: the app shows an "Update now" banner when a new version is published.
 
+## 0.202.5
+
+- **Fixed: a garbled reply from the server no longer breaks a screen.** The app used to take whatever the sync and trade server sent back at its word. A reply that was not what it should be (a hotel Wi-Fi sign-in page answering in the server's place, or a server out of step with the app) could surface as a raw error like "Unexpected token '<'", or fail later inside the screen trying to draw it. Every reply is now checked the moment it arrives. One that does not fit shows "The server sent a reply this app could not read", sync keeps your changes and tries again, and the rest of the app carries on. Counterspell, not board wipe.
+- **Fixed: a damaged card data listing counts as "no update".** The file that lists the card data to download is checked the same way before anything is fetched from it, so a bad one leaves the cards you have alone.
+- **Under the hood: unreadable replies show up in the diagnostics.** "Copy diagnostics" now names the request and the field that was wrong, once per problem and not once per retry.
+- **Under the hood: a release check runs before every deploy.** It compares the version number, this changelog, the in-app "What's changed" list and the open source licence notices, and stops the deploy when one of them was forgotten.
+
 ## 0.202.4
 
 - **Changed: a failed startup says which part failed.** Storage that will not open, a card database that will not load and settings that cannot be read each get their own line, with Retry and a "Copy diagnostics" button. Before, a storage failure was reported as a card database problem, and a settings failure went to the general error page, whose only way out was a reload.

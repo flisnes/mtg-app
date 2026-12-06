@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   MAX_FAVORITES,
-  sanitizeProfile,
   type DeckFormat,
   type FavoriteCard,
   type FavoriteDeck,
@@ -64,10 +63,10 @@ function ProfileView({ token, username, isMe }: { token: string; username: strin
   const { data: profile, error, setData: setProfile } = useApiQuery(
     () =>
       getUserProfile(token, username).then((res) => {
-        // Another user's profile is untrusted input, same as trade shares.
-        const clean = sanitizeProfile(res.profile);
-        if (isMe) void rememberOwnProfile(username, clean);
-        return clean;
+        // Another user's profile is untrusted input, same as trade shares; the
+        // reply's decoder has already sanitized it.
+        if (isMe) void rememberOwnProfile(username, res.profile);
+        return res.profile;
       }),
     [token, username],
     { fallback: 'Could not load the profile.', notFound: 'No such user.' },

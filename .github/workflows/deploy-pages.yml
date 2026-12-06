@@ -52,6 +52,13 @@ jobs:
 
       - run: npm ci
 
+      # A release is four hand edits (version, CHANGELOG.md, the in-app
+      # changelog, the licence notices). This compares them, so a version bump
+      # with one missing stops here instead of shipping. Seconds, so it goes
+      # before the suites.
+      - name: Release check
+        run: npm run release-check
+
       # Push to main is the release, so the suites gate it: a red test stops
       # the deploy before anything is built.
       - name: Test

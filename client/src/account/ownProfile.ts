@@ -38,8 +38,7 @@ async function readCached(username: string): Promise<UserProfile | null> {
 
 /** Fetch your own profile, cache it, and hand it back. Throws like any API call. */
 async function fetchOwnProfile(token: string, username: string): Promise<UserProfile> {
-  const res = await getUserProfile(token, username);
-  const profile = sanitizeProfile(res.profile);
+  const { profile } = await getUserProfile(token, username);
   await rememberOwnProfile(username, profile);
   return profile;
 }
@@ -73,7 +72,7 @@ function useOwnProfile(session: Session): UserProfile | null {
     refreshedFor = username;
     getUserProfile(token, username)
       .then(async (res) => {
-        const profile = sanitizeProfile(res.profile);
+        const { profile } = res;
         // Never-saved profile (updatedAt 0): deal a starting picture from the
         // preset list so a new account arrives with a face, not a grey letter.
         // A saved profile is left alone even when its avatar is null: that

@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  sanitizeDeckLines,
   type DeckFormat,
   type OracleCard,
   type Priced,
@@ -68,17 +67,9 @@ function ProfileDeckView({ token, username, deckId }: { token: string; username:
   const navigate = useNavigate();
   const toast = useToast();
   const { data: deck, error } = useApiQuery(
-    () =>
-      getUserDeck(token, username, deckId).then(
-        // Another user's deck is untrusted input, same as their profile.
-        (res): LoadedDeck => ({
-          name: typeof res.name === 'string' ? res.name.slice(0, 80) : '(unnamed deck)',
-          format: typeof res.format === 'string' ? res.format.slice(0, 20) : 'casual',
-          description: typeof res.description === 'string' ? res.description.slice(0, 1000) : undefined,
-          updatedAt: Number(res.updatedAt) || 0,
-          lines: sanitizeDeckLines(res.lines),
-        }),
-      ),
+    // Another user's deck is untrusted input, same as their profile; the
+    // reply's decoder has already clamped its text and sanitized its lines.
+    (): Promise<LoadedDeck> => getUserDeck(token, username, deckId),
     [token, username, deckId],
     { fallback: 'Could not load the deck.', notFound: 'This deck isn’t shared (or isn’t synced to the server yet).' },
   );

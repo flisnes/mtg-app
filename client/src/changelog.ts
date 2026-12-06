@@ -32,6 +32,15 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_RECENT: ChangelogEntry[] = [
   {
+    version: '0.202.5',
+    changes: [
+      {
+        kind: 'fixed',
+        text: 'A reply from the server that is not what it should be (a Wi-Fi sign-in page answering in its place, say) now shows one clear message instead of a raw error or a broken screen. Sync keeps your changes and retries.',
+      },
+    ],
+  },
+  {
     version: '0.202.4',
     changes: [
       {
@@ -129,53 +138,6 @@ export const CHANGELOG_RECENT: ChangelogEntry[] = [
       {
         kind: 'fixed',
         text: 'Tapping + on a search result no longer re-runs the search under your finger, the Commander zone stops redrawing on every keystroke, and undoing a deck import writes the deck once instead of once per card.',
-      },
-    ],
-  },
-  {
-    version: '0.201.1',
-    changes: [
-      {
-        kind: 'fixed',
-        text: 'Purchase import: a price of a thousand euros or more was read as 1% of its value, unticked lines now stay untouched on a re-import, non-euro CardTrader slips are refused, and the review shows each card with its picture and prices in your display currency.',
-      },
-    ],
-  },
-  {
-    version: '0.201.0',
-    changes: [
-      {
-        kind: 'added',
-        text: 'Import an old Cardmarket or CardTrader order (CSV, XLS or PDF) under Import to set when you bought each card and what you paid, even for cards you have since traded away.',
-      },
-    ],
-  },
-  {
-    version: '0.200.14',
-    changes: [
-      { kind: 'fixed', text: 'Searching "bolt" ranks Lightning Bolt with the other Bolts, and cards you own first among equals.' },
-      { kind: 'fixed', text: 'Find a partner shows the legal partners again.' },
-      { kind: 'changed', text: 'The empty search screen lists your recent searches. One close button in the search bar, not two.' },
-    ],
-  },
-  {
-    version: '0.200.13',
-    changes: [
-      { kind: 'changed', text: 'With Stack printings on, the trade pickers show one row per card. Trade history shows each card\'s set.' },
-    ],
-  },
-  {
-    version: '0.200.12',
-    changes: [
-      { kind: 'changed', text: "The deck list's format and color filters light up while they hide decks, like every other filter." },
-    ],
-  },
-  {
-    version: '0.200.11',
-    changes: [
-      {
-        kind: 'changed',
-        text: 'Settings has jump links at the top, and deleting your account or all your data asks in a proper confirm sheet. Agent connections are hidden on phones.',
       },
     ],
   },

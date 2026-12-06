@@ -19,25 +19,57 @@ import type {
   UserProfile,
   UsersResponse,
 } from '@mtg/shared';
+import { logError } from '../errorLog.js';
+import type { Decoder } from '../util/decode.js';
 import { apiUrl } from './config.js';
+import {
+  decodeAdminJobRun,
+  decodeAdminOverview,
+  decodeAdminRevoke,
+  decodeAuth,
+  decodeErrorBody,
+  decodeMatches,
+  decodeMe,
+  decodeOk,
+  decodePrices,
+  decodeProfile,
+  decodeProfilePut,
+  decodeSync,
+  decodeUserDeck,
+  decodeUserLists,
+  decodeUsers,
+} from './decode.js';
 
-// Thin typed fetch wrapper for the accounts API. Every non-2xx response (and
-// network failure) throws an ApiError whose `body.error` is a stable code the
-// UI can branch on; `friendlyMessage` is safe to show as-is.
+// Typed fetch wrapper for the accounts API. Every failure throws an ApiError:
+// a non-2xx reply (whose `body.error` is a stable code the UI can branch on),
+// a network failure, and a 2xx reply that is not what the endpoint is supposed
+// to send. `friendlyMessage` is safe to show as-is.
+//
+// Nothing leaves this module as a cast: each call names the decoder for its
+// reply (decode.ts), and `request` will not compile without one.
+
+const UNREADABLE = 'The server sent a reply this app could not read. Try again, or update the app.';
 
 export class ApiError extends Error {
   /** HTTP status; 0 = network failure (offline, server down). */
   status: number;
   body: ApiErrorBody | null;
+  /**
+   * Set when a 2xx reply could not be read: what was wrong with it ("not
+   * JSON", or the field and what was expected there). Null otherwise.
+   */
+  malformed: string | null;
 
-  constructor(status: number, body: ApiErrorBody | null) {
-    super(body?.message ?? `Request failed (${status})`);
+  constructor(status: number, body: ApiErrorBody | null, malformed: string | null = null) {
+    super(malformed ? `Unreadable reply: ${malformed}` : (body?.message ?? `Request failed (${status})`));
     this.status = status;
     this.body = body;
+    this.malformed = malformed;
   }
 
   get friendlyMessage(): string {
     if (this.status === 0) return 'Could not reach the server. Check your connection and try again.';
+    if (this.malformed) return UNREADABLE;
     return this.body?.message ?? 'Something went wrong on the server. Try again later.';
   }
 }
@@ -48,14 +80,29 @@ export function apiErrorText(err: unknown, fallback = 'Something went wrong.'): 
   return err instanceof Error && err.message ? err.message : fallback;
 }
 
+/** The last unreadable reply noted, so a sync retry loop writes one diagnostics line, not one per attempt. */
+let lastNoted = '';
+
+/** An unreadable 2xx reply: one line in the diagnostics log, and the error to throw. */
+function unreadable(method: string, path: string, status: number, what: string): ApiError {
+  const line = `${method} ${path} (${status}): ${what}`;
+  if (line !== lastNoted) {
+    lastNoted = line;
+    logError('api', line);
+  }
+  return new ApiError(status, null, what);
+}
+
 async function request<T>(
   path: string,
+  decode: Decoder<T>,
   opts: { method?: string; token?: string; body?: unknown } = {},
 ): Promise<T> {
+  const method = opts.method ?? 'GET';
   let res: Response;
   try {
     res = await fetch(`${apiUrl()}${path}`, {
-      method: opts.method ?? 'GET',
+      method,
       headers: {
         ...(opts.body !== undefined ? { 'content-type': 'application/json' } : {}),
         ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}),
@@ -68,85 +115,96 @@ async function request<T>(
   if (!res.ok) {
     let body: ApiErrorBody | null = null;
     try {
-      body = (await res.json()) as ApiErrorBody;
+      body = decodeErrorBody(await res.json());
     } catch {
       // non-JSON error page (proxy, etc.)
     }
     throw new ApiError(res.status, body);
   }
-  return (await res.json()) as T;
+  let raw: unknown;
+  try {
+    raw = await res.json();
+  } catch {
+    // A captive portal or a proxy answering 200 with its own page.
+    throw unreadable(method, path, res.status, 'not JSON');
+  }
+  try {
+    return decode(raw);
+  } catch (err) {
+    throw unreadable(method, path, res.status, err instanceof Error ? err.message : 'unexpected shape');
+  }
 }
 
 export function register(username: string, password: string, inviteCode: string): Promise<AuthResponse> {
   const body: RegisterRequest = { username, password, inviteCode };
-  return request('/register', { method: 'POST', body });
+  return request('/register', decodeAuth, { method: 'POST', body });
 }
 
 export function login(username: string, password: string): Promise<AuthResponse> {
   const body: LoginRequest = { username, password };
-  return request('/login', { method: 'POST', body });
+  return request('/login', decodeAuth, { method: 'POST', body });
 }
 
 export function logout(token: string): Promise<{ ok: boolean }> {
-  return request('/logout', { method: 'POST', token, body: {} });
+  return request('/logout', decodeOk, { method: 'POST', token, body: {} });
 }
 
 export function me(token: string): Promise<MeResponse> {
-  return request('/me', { token });
+  return request('/me', decodeMe, { token });
 }
 
 export function deleteAccount(token: string): Promise<{ ok: boolean }> {
-  return request('/account', { method: 'DELETE', token });
+  return request('/account', decodeOk, { method: 'DELETE', token });
 }
 
 export function sync(token: string, body: SyncRequest): Promise<SyncResponse> {
-  return request('/sync', { method: 'POST', token, body });
+  return request('/sync', decodeSync, { method: 'POST', token, body });
 }
 
 export function listUsers(token: string): Promise<UsersResponse> {
-  return request('/users', { token });
+  return request('/users', decodeUsers, { token });
 }
 
 export function getUserLists(token: string, username: string): Promise<UserListsResponse> {
-  return request(`/users/${encodeURIComponent(username)}/lists`, { token });
+  return request(`/users/${encodeURIComponent(username)}/lists`, decodeUserLists, { token });
 }
 
 export function getUserProfile(token: string, username: string): Promise<ProfileResponse> {
-  return request(`/users/${encodeURIComponent(username)}/profile`, { token });
+  return request(`/users/${encodeURIComponent(username)}/profile`, decodeProfile, { token });
 }
 
 /** A user's favorited (= browsable) deck, read live from their synced rows. */
 export function getUserDeck(token: string, username: string, deckId: string): Promise<UserDeckResponse> {
-  return request(`/users/${encodeURIComponent(username)}/decks/${encodeURIComponent(deckId)}`, { token });
+  return request(`/users/${encodeURIComponent(username)}/decks/${encodeURIComponent(deckId)}`, decodeUserDeck, { token });
 }
 
 export function putProfile(token: string, profile: UserProfile): Promise<ProfilePutResponse> {
-  return request('/profile', { method: 'PUT', token, body: { profile } satisfies ProfilePutRequest });
+  return request('/profile', decodeProfilePut, { method: 'PUT', token, body: { profile } satisfies ProfilePutRequest });
 }
 
 export function getMatches(token: string): Promise<MatchesResponse> {
-  return request('/matches', { token });
+  return request('/matches', decodeMatches, { token });
 }
 
 /** Server-archived daily price history for one printing (404 = none recorded). */
 export function getPrices(token: string, scryfallId: string): Promise<PricesResponse> {
-  return request(`/prices/${encodeURIComponent(scryfallId)}`, { token });
+  return request(`/prices/${encodeURIComponent(scryfallId)}`, decodePrices, { token });
 }
 
 // --- Admin panel (operator accounts only; 403 for everyone else) -------------
 
 export function adminOverview(token: string): Promise<AdminOverviewResponse> {
-  return request('/admin/overview', { token });
+  return request('/admin/overview', decodeAdminOverview, { token });
 }
 
 export function adminRunJob(token: string, job: AdminJobName): Promise<AdminJobRunResponse> {
-  return request(`/admin/jobs/${job}/run`, { method: 'POST', token, body: {} });
+  return request(`/admin/jobs/${job}/run`, decodeAdminJobRun, { method: 'POST', token, body: {} });
 }
 
 export function adminRevokeTokens(token: string, username: string): Promise<{ ok: boolean; revoked: number }> {
-  return request(`/admin/users/${encodeURIComponent(username)}/revoke-tokens`, { method: 'POST', token, body: {} });
+  return request(`/admin/users/${encodeURIComponent(username)}/revoke-tokens`, decodeAdminRevoke, { method: 'POST', token, body: {} });
 }
 
 export function adminDeleteUser(token: string, username: string): Promise<{ ok: boolean }> {
-  return request(`/admin/users/${encodeURIComponent(username)}`, { method: 'DELETE', token });
+  return request(`/admin/users/${encodeURIComponent(username)}`, decodeOk, { method: 'DELETE', token });
 }

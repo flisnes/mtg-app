@@ -21,7 +21,6 @@ const EMPTY_WISHES: WishlistEntry[] = [];
 import { Icon } from '../components/icons.js';
 import { baseCardItem, printingSub, tradeLineCardItem } from '../components/cardRows.js';
 import { cardSortFields, type SortFields } from '../components/cardSort.js';
-import { sanitizePublicTradelist, sanitizePublicWishlist } from '../trade/validate.js';
 import type { CardItem } from '../components/CardViews.js';
 import { groupBy } from '../util/groupBy.js';
 
@@ -52,20 +51,14 @@ export function lineSortFields(line: TradeLine | WishLine, cards: CardMaps): Sor
   return { ...cardSortFields(oracle, printing, line.finish ?? 'nonfoil'), name: oracle?.name ?? line.name };
 }
 
-/** Fetch + sanitize another user's published lists. Untrusted input, same as trade shares. */
+/**
+ * Another user's published lists. Untrusted input, same as trade shares: the
+ * reply's decoder (account/decode.ts) has already sanitized every line.
+ */
 export function useUserLists(token: string, username: string): { lists: UserListsData | null; error: string | null } {
-  const { data, error } = useApiQuery(
-    () =>
-      getUserLists(token, username).then(
-        (res): UserListsData => ({
-          updatedAt: res.updatedAt,
-          tradelist: sanitizePublicTradelist(res.tradelist),
-          wishlist: sanitizePublicWishlist(res.wishlist),
-        }),
-      ),
-    [token, username],
-    { fallback: 'Could not load lists.' },
-  );
+  const { data, error } = useApiQuery((): Promise<UserListsData> => getUserLists(token, username), [token, username], {
+    fallback: 'Could not load lists.',
+  });
   return { lists: data, error };
 }
 

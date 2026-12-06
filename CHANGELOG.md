@@ -2,6 +2,13 @@
 
 Testers: the app shows an "Update now" banner when a new version is published.
 
+## 0.202.4
+
+- **Changed: a failed startup says which part failed.** Storage that will not open, a card database that will not load and settings that cannot be read each get their own line, with Retry and a "Copy diagnostics" button. Before, a storage failure was reported as a card database problem, and a settings failure went to the general error page, whose only way out was a reload.
+- **Fixed: tapping Download twice no longer starts two downloads.** On first setup the prompt stayed up until the first progress arrived, so a second tap started the download again. The prompt now gives way to the progress bar on the tap.
+- **Changed: a first launch shows "Starting up…" instead of a blank page** while the app looks up its server, which can take a few seconds on a slow connection.
+- **Under the hood: startup is one sequence.** Server address, storage, card data and the setup flag used to be ordered by where their code happened to sit in three files. They are now the steps of one module, with a test for each step failing.
+
 ## 0.202.3
 
 - **Changed: the scanner's text reader ships with the app.** The part of the scanner that reads the line at the bottom of a card (set, number, language) used to load its engine from the trade server on every launch. It now comes from the app's own site like everything else, and is kept on the device after the first scan, so it also starts with no connection. How a scan reads is unchanged: the engine and its data are the same files, byte for byte.

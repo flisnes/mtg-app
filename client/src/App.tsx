@@ -1,11 +1,9 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { forceUpdate, initPwa } from './pwa.js';
 import { advertisesUpdate } from './appUpdate.js';
 import { onManifest } from './cardDb/manifest.js';
-import { APP_VERSION } from './version.js';
 import { useCardDbUpdate } from './cardDb/useCardDbUpdate.js';
-import { getSetting, setSetting } from './db/settings.js';
 import { Onboarding } from './components/Onboarding.js';
 import { ToastProvider, useToast } from './components/Toast.js';
 import { UpdatePrompt } from './components/UpdatePrompt.js';
@@ -19,20 +17,12 @@ import { Wishlist } from './routes/Wishlist.js';
 import { Tradelist } from './routes/Tradelist.js';
 import { ContainerDetail } from './routes/ContainerDetail.js';
 import { More } from './routes/More.js';
-import { maybeFetchMatches } from './account/notifications.js';
-import { initSyncEngine } from './sync/engine.js';
-import { initAgentBridge } from './agent/status.js';
 import { recordCollectionPrices } from './price/tracking.js';
-import { recordSealedPrices } from './price/sealedTracking.js';
-import { ensureRates } from './price/rates.js';
-import { startImageCacheUpkeep } from './util/imageCache.js';
 import { afterPaint } from './util/afterPaint.js';
-import { runChores } from './util/chores.js';
-import { requestPersistentStorage, STORAGE_PERSIST_ASKED_KEY } from './util/persistStorage.js';
-import { clearLegacyOcrCache } from './scan/ocrLegacyCache.js';
-import { readLocal, writeLocal } from './util/localStore.js';
 import { ErrorBoundary } from './components/ErrorBoundary.js';
-import { logError } from './errorLog.js';
+import { copyDiagnostics } from './errorLog.js';
+import { boot } from './boot/runtime.js';
+import { BootScreen } from './boot/BootScreen.js';
 
 // Third-party notices carry ~26KB of verbatim licence text. Lazy so that
 // weight lands in its own chunk instead of the bundle everyone downloads.
@@ -76,78 +66,23 @@ const PRIMARY_NAV: { to: Tab; label: string; icon: IconName }[] = [
   { to: '/more', label: 'More', icon: 'more' },
 ];
 
-/**
- * Ask the browser not to evict this origin's storage. Waits for onboarding: a
- * brand-new visitor has nothing to lose yet, and Firefox shows a prompt.
- */
-async function keepStorage(): Promise<void> {
-  if (!(await getSetting<boolean>('onboardingComplete'))) return;
-  await requestPersistentStorage(navigator.storage, {
-    read: () => readLocal(STORAGE_PERSIST_ASKED_KEY),
-    write: (v) => writeLocal(STORAGE_PERSIST_ASKED_KEY, v),
-  });
-}
-
-const logChoreError = (name: string, err: unknown): void =>
-  logError(`chore:${name}`, err instanceof Error ? err.message : String(err), err instanceof Error ? err.stack : undefined);
-
 export function App() {
-  const [onboarded, setOnboarded] = useState<boolean | null>(null);
-  const [bootError, setBootError] = useState<Error | null>(null);
+  // The boot sequence (boot/boot.ts) owns everything up to here: server
+  // address, database open, card data, the onboarding flag and the launch
+  // chores. Until it reaches the shell, its state is the screen.
+  const state = useSyncExternalStore(boot.subscribe, boot.getState);
 
-  useEffect(() => {
-    getSetting<boolean>('onboardingComplete').then(
-      (v) => setOnboarded(!!v),
-      // Without the flag there is nothing to render. Hand the failure to the
-      // root error screen instead of leaving a blank page up forever.
-      (err: unknown) => setBootError(err instanceof Error ? err : new Error(String(err))),
-    );
-    // Everything below reads the same IndexedDB the first screen is querying,
-    // so it waits for the browser to go idle — see util/afterPaint.ts. Each
-    // chore stands alone: one that throws does not take the others with it.
-    afterPaint(() =>
-      runChores(
-        [
-          // Record today's price for every unopened product on the sealed shelf
-          // (the cards' half waits on the snapshot: DailyPriceRecorder below).
-          ['sealed-prices', recordSealedPrices],
-          // Top up today's exchange rates if the display currency needs any
-          // (no-op when prices are shown in the currency Scryfall already quotes).
-          ['rates', ensureRates],
-          // Signed-in: start the sync engine (live push + outbox drain), then
-          // refresh trade-match notifications (throttled).
-          ['sync', initSyncEngine],
-          ['matches', maybeFetchMatches],
-          // Agent connections (Settings): no-op unless the pref is on.
-          ['agent-bridge', initAgentBridge],
-          // Trim the card-image cache back to this device's budget (Settings →
-          // Card images); the service worker only enforces the build-time ceiling.
-          ['image-cache', startImageCacheUpkeep],
-          ['keep-storage', keepStorage],
-          // Once per device: drop the trained data older versions cached.
-          ['ocr-legacy-cache', clearLegacyOcrCache],
-        ],
-        logChoreError,
-      ),
-    );
-  }, []);
-
-  if (bootError) throw bootError;
-  if (onboarded === null) return null; // brief: waiting on the onboarding flag
-  if (!onboarded) {
+  if (state.phase !== 'shell') {
     return (
-      <Onboarding
-        onDone={() => {
-          void setSetting('onboardingComplete', true);
-          // Stamped here, not lazily in useWhatsNew: this is the one moment
-          // that unambiguously means "brand-new install, nothing to catch up
-          // on" (see WhatsNewModal.tsx for the other half of this).
-          void setSetting('lastSeenAppVersion', APP_VERSION);
-          setOnboarded(true);
-        }}
+      <BootScreen
+        state={state}
+        onRetry={() => void boot.retry()}
+        onDownload={() => void boot.download()}
+        onCopyDiagnostics={copyDiagnostics}
       />
     );
   }
+  if (!state.onboarded) return <Onboarding onDone={boot.completeOnboarding} />;
 
   // AppShell lives inside the providers so it can use toasts for the card-data
   // update feedback (ToastProvider must be an ancestor of useToast).

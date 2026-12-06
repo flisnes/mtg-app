@@ -43,6 +43,11 @@ export function formatDiagnostics(): string {
   return `${header}\n\n${body}\n`;
 }
 
+/** Put the diagnostic bundle on the clipboard (the error screens' button). */
+export function copyDiagnostics(): void {
+  void navigator.clipboard?.writeText(formatDiagnostics());
+}
+
 /** Capture uncaught errors and promise rejections. Call once at startup. */
 export function installGlobalErrorHandlers(): void {
   window.addEventListener('error', (ev) => logError('error', ev.message, ev.error?.stack));

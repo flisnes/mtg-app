@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from 'react';
-import { formatDiagnostics, logError } from '../errorLog.js';
+import { copyDiagnostics, logError } from '../errorLog.js';
 
 // Catches render/runtime errors so a bug shows a recoverable screen with a
 // copyable diagnostic bundle instead of a white page (beta plan §5).
@@ -22,10 +22,6 @@ interface State {
 }
 
 const CLEAR: State = { hasError: false, message: '' };
-
-const copyDiagnostics = () => {
-  void navigator.clipboard?.writeText(formatDiagnostics());
-};
 
 export class ErrorBoundary extends Component<Props, State> {
   state: State = CLEAR;

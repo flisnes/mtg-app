@@ -32,6 +32,19 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_RECENT: ChangelogEntry[] = [
   {
+    version: '0.202.4',
+    changes: [
+      {
+        kind: 'changed',
+        text: 'A failed startup now says which part failed (storage, card data or settings), with Retry and Copy diagnostics.',
+      },
+      {
+        kind: 'fixed',
+        text: 'Tapping Download twice during first setup no longer starts the download twice.',
+      },
+    ],
+  },
+  {
     version: '0.202.3',
     changes: [
       {
@@ -163,15 +176,6 @@ export const CHANGELOG_RECENT: ChangelogEntry[] = [
       {
         kind: 'changed',
         text: 'Settings has jump links at the top, and deleting your account or all your data asks in a proper confirm sheet. Agent connections are hidden on phones.',
-      },
-    ],
-  },
-  {
-    version: '0.200.10',
-    changes: [
-      {
-        kind: 'changed',
-        text: 'The scan list loads lighter thumbnails, and the import search results look like every other card list.',
       },
     ],
   },

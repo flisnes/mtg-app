@@ -83,7 +83,7 @@ export function serverBase(): string | null {
   });
 }
 
-/** Whether any server address is known yet (see loadEndpoints for why boot asks). */
+/** Whether any server address is known yet (see loadEndpoints for why the boot sequence asks). */
 export function serverKnown(): boolean {
   return serverBase() !== null;
 }
@@ -92,8 +92,8 @@ export function serverKnown(): boolean {
  * Fetch endpoints.json from the site the app was served from and remember it.
  * Resolves on success and on every failure alike (offline, 404 on a local
  * build, a bad body, the timeout): the remembered or baked address stays in
- * effect. main.tsx waits for this only when no address is known at all, which
- * is a device's very first boot of a production build.
+ * effect. The boot sequence (boot/boot.ts) waits for this only when no address
+ * is known at all, which is a device's very first boot of a production build.
  */
 export async function loadEndpoints(): Promise<void> {
   if (!env || typeof fetch !== 'function') return;

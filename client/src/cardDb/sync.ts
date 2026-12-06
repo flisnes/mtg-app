@@ -32,7 +32,7 @@ export type SyncState =
 export type RunSync = (onState: (s: SyncState) => void) => Promise<void>;
 
 /** What the blocking first-run path needs to do (no usable local DB yet). */
-type InitialPlan =
+export type InitialPlan =
   | {
       kind: 'download';
       sizeBytes?: number;

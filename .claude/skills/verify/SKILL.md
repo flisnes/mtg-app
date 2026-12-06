@@ -45,7 +45,7 @@ This matters beyond "which selector do I query". The two views render cards comp
 ## Driving gotchas
 
 - **Two gates before the real UI, and both must be clicked through in order** (this bites every time). On a fresh IndexedDB:
-  1. **"Download"** — the card-DB download gate (`CardDbGate`). One-time ~1 MB fetch.
+  1. **"Download"** — the card-DB download prompt (`boot/BootScreen.tsx`, the `confirm` state of the boot sequence in `boot/boot.ts`). One-time ~1 MB fetch.
   2. **"Get started"** — the onboarding/welcome screen. Only appears after the download completes.
 
   Only then does the app proper render. Any Playwright script that jumps straight to app selectors will hang on these — click both first. Prefer in-app hash navigation (`window.location.hash = '#/…'`) over `page.goto` for subsequent steps so you don't re-trigger onboarding.

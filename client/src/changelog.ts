@@ -32,6 +32,19 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_RECENT: ChangelogEntry[] = [
   {
+    version: '0.202.3',
+    changes: [
+      {
+        kind: 'changed',
+        text: "The scanner's text reader now ships with the app instead of loading from the trade server. After the first scan it also works offline.",
+      },
+      {
+        kind: 'changed',
+        text: "An old 23 MB copy of the reader's data is cleared from this device's storage.",
+      },
+    ],
+  },
+  {
     version: '0.202.2',
     changes: [
       {
@@ -159,15 +172,6 @@ export const CHANGELOG_RECENT: ChangelogEntry[] = [
       {
         kind: 'changed',
         text: 'The scan list loads lighter thumbnails, and the import search results look like every other card list.',
-      },
-    ],
-  },
-  {
-    version: '0.200.9',
-    changes: [
-      {
-        kind: 'changed',
-        text: 'Every sheet has its ✕ top-right and its main button bottom-right, the plus/minus counters all match, and Escape closes a ⋯ menu without closing the card behind it.',
       },
     ],
   },

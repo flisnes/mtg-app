@@ -19,6 +19,15 @@ export interface LicenseEntry {
 
 export const LICENSES: LicenseEntry[] = [
   {
+    "name": "@tesseract.js-data/eng",
+    "version": "1.0.0",
+    "spdx": "MIT",
+    "copyright": null,
+    "url": null,
+    "note": "Tesseract’s English trained data, from tesseract-ocr/tessdata, which is Apache-2.0. The npm package that wraps it declares MIT and ships no licence file of its own.",
+    "notice": null
+  },
+  {
     "name": "@types/trusted-types",
     "version": "2.0.7",
     "spdx": "MIT",

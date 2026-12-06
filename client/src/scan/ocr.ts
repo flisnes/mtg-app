@@ -1,5 +1,4 @@
 import type { Worker } from 'tesseract.js';
-import { scanDataBase } from './config.js';
 import type { ScanPipelineResult } from './pipeline.js';
 import { stripAttempts } from './pipeline.js';
 
@@ -15,10 +14,12 @@ import { stripAttempts } from './pipeline.js';
 // year carries the signal instead — it is the only set-level discriminator on a
 // 4th/5th/6th Edition card, and it is the largest text in the strip.
 //
-// Asset hosting: with a scan-data endpoint configured, worker/core/traineddata
-// load from the VM (<scan>/ocr/ — see scanjob/README.md); otherwise (dev)
-// tesseract.js's pinned-version CDN defaults apply. Init failure is normal
-// operation for callers: they fall back to art-only + manual picker.
+// Asset hosting: the worker script, the WASM core and the trained data ship
+// with the app and load from its own origin (client/ocrAssets.ts). A worker
+// runs with everything the app can reach, so its code never comes from another
+// host. Node (the offline regression scripts) has no build and gets
+// tesseract.js's own defaults. Init failure is normal operation for callers:
+// they fall back to art-only + manual picker.
 
 interface ParsedStrip {
   /** Normalized: leading zeros stripped, lowercase (matches Printing.collectorNumber). */
@@ -105,16 +106,31 @@ const PRINTED_LANGS: Record<string, string> = {
 
 let workerPromise: Promise<Worker> | null = null;
 
+/** This build's OCR asset directory as a URL, or null outside a browser build (Node scripts, tests). */
+function ocrAssetBase(): string | null {
+  if (typeof __OCR_ASSETS__ === 'undefined' || typeof location === 'undefined') return null;
+  return new URL(`${import.meta.env.BASE_URL}${__OCR_ASSETS__}`, location.href).href;
+}
+
 /** Lazy singleton worker, kept warm for the scan session (init is ~seconds). */
 function initOcr(): Promise<Worker> {
   const p = (workerPromise ??= (async () => {
     const { createWorker } = await import('tesseract.js');
-    const base = scanDataBase();
+    const base = ocrAssetBase();
     const assets = base
       ? {
-          workerPath: `${base}ocr/worker.min.js`,
-          corePath: `${base}ocr/`,
-          langPath: `${base}ocr/`,
+          workerPath: `${base}worker.min.js`,
+          // Start the worker from that URL itself. The default wraps the path
+          // in a blob that importScripts() it, which only a worker script on
+          // another origin needs.
+          workerBlobURL: false,
+          corePath: base,
+          langPath: base,
+          // Tesseract would otherwise keep its own unpacked copy of the trained
+          // data in IndexedDB (23 MB) and read it back first, which on older
+          // installs is a copy downloaded from the scan server. The service
+          // worker keeps these files instead (vite.config.ts, 'ocr-engine').
+          cacheMethod: 'none',
         }
       : {};
     const worker = await createWorker('eng', 1, assets);

@@ -29,6 +29,7 @@ import { startImageCacheUpkeep } from './util/imageCache.js';
 import { afterPaint } from './util/afterPaint.js';
 import { runChores } from './util/chores.js';
 import { requestPersistentStorage, STORAGE_PERSIST_ASKED_KEY } from './util/persistStorage.js';
+import { clearLegacyOcrCache } from './scan/ocrLegacyCache.js';
 import { readLocal, writeLocal } from './util/localStore.js';
 import { ErrorBoundary } from './components/ErrorBoundary.js';
 import { logError } from './errorLog.js';
@@ -123,6 +124,8 @@ export function App() {
           // Card images); the service worker only enforces the build-time ceiling.
           ['image-cache', startImageCacheUpkeep],
           ['keep-storage', keepStorage],
+          // Once per device: drop the trained data older versions cached.
+          ['ocr-legacy-cache', clearLegacyOcrCache],
         ],
         logChoreError,
       ),

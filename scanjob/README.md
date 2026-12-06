@@ -83,27 +83,15 @@ Check: `curl https://79-76-41-163.sslip.io/scan/manifest2.json`
 
 ## OCR assets (Phase S4)
 
-The client's OCR stage (edition/language disambiguation) loads Tesseract's
-worker, WASM core, and the English traineddata from `/scan/ocr/` when a scan
-endpoint is configured — self-hosted so the PWA never depends on a third-party
-CDN. Copy the files pinned by the repo's `tesseract.js` npm version:
+Nothing to host here any more. Since client v0.202.3 the Tesseract worker, its
+WASM core and the English traineddata ship with the client build
+(`client/ocrAssets.ts`) and load from the app's own origin, so they always
+match the repo's `tesseract.js` version and a scan runs no code from this
+server.
 
-```sh
-# From the repo root (after npm install):
-ssh ubuntu@79.76.41.163 mkdir -p /srv/binder-scan/ocr
-scp node_modules/tesseract.js/dist/worker.min.js \
-    node_modules/tesseract.js-core/tesseract-core*.wasm.js \
-    node_modules/tesseract.js-core/tesseract-core*.wasm \
-    ubuntu@79.76.41.163:/srv/binder-scan/ocr/
-
-# On the VM: English traineddata (~2 MB, gzipped)
-curl -Lo /srv/binder-scan/ocr/eng.traineddata.gz \
-  https://tessdata.projectnaptha.com/4.0.0/eng.traineddata.gz
-```
-
-Re-copy whenever the `tesseract.js` npm dependency is upgraded. Without these
-files OCR init fails and the app quietly falls back to art-match + manual
-picker (by design).
+`/srv/binder-scan/ocr/` on the VM is only read by clients older than v0.202.3.
+Delete it once none are left; until then leave it as it is (an old client
+whose OCR assets are missing falls back to art-match + manual picker).
 
 ## Notes
 

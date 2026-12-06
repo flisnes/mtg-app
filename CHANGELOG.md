@@ -2,6 +2,12 @@
 
 Testers: the app shows an "Update now" banner when a new version is published.
 
+## 0.202.3
+
+- **Changed: the scanner's text reader ships with the app.** The part of the scanner that reads the line at the bottom of a card (set, number, language) used to load its engine from the trade server on every launch. It now comes from the app's own site like everything else, and is kept on the device after the first scan, so it also starts with no connection. How a scan reads is unchanged: the engine and its data are the same files, byte for byte.
+- **Safer: a scan no longer runs code from the server.** That engine runs with full access to the app's data on the device, so it should only ever come from where the app itself comes from. The server now hosts no code the app runs.
+- **Under the hood: an old copy of the reader's data is removed.** Devices that have scanned before kept an unpacked 23 MB copy in browser storage. It is deleted once, on the next launch, and nothing else stored there is touched.
+
 ## 0.202.2
 
 - **Fixed: one broken screen no longer takes the whole app with it.** When a screen failed to draw, the error page replaced everything, and reloading led straight back to the same screen. The error now stays inside that screen: the search bar and the tabs keep working, and leaving the screen clears it. The same goes for a screen whose code fails to download on a bad connection, where "Reload app" is the way out.

@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import basicSsl from '@vitejs/plugin-basic-ssl';
+import { ocrAssets } from './ocrAssets';
 
 // GitHub Pages serves project sites from /<repo>/. The deploy workflow sets
 // VITE_BASE=/<repo>/; dev and local preview default to '/'. Because Pages has
@@ -21,6 +22,8 @@ export default defineConfig({
     // HTTPS dev server for camera testing from a phone (getUserMedia needs a
     // secure context off localhost): VITE_HTTPS=1 npm run dev -- --host
     ...(process.env.VITE_HTTPS ? [basicSsl()] : []),
+    // Tesseract's worker, core and trained data under ocr/<hash>/ (ocrAssets.ts).
+    ocrAssets(),
     VitePWA({
       registerType: 'prompt',
       injectRegister: null, // registration handled explicitly in src/pwa.ts
@@ -32,7 +35,8 @@ export default defineConfig({
         // cached on first use instead — see the runtime rule below.
         // pdf.js (~110 KB gzipped, plus a worker) is the same story: only a
         // purchase import from a PDF receipt loads it.
-        globIgnores: ['**/edhDefaults-*.js', '**/pdf-*.js', '**/pdf.worker*', '**/pdfText-*.js'],
+        // The OCR engine under ocr/ is about 15 MB that only a scan needs.
+        globIgnores: ['**/edhDefaults-*.js', '**/pdf-*.js', '**/pdf.worker*', '**/pdfText-*.js', 'ocr/**'],
         // Card imagery is hotlinked from Scryfall's CDN; cache it bounded &
         // cache-first so the collection stays browsable offline (beta plan §3).
         // maxEntries here is the ceiling, not the setting: it is baked in at
@@ -62,6 +66,20 @@ export default defineConfig({
               cacheName: 'pdf-reader',
               expiration: { maxEntries: 6 },
               cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          // The OCR engine (ocrAssets.ts): the worker script, one WASM core and
+          // the trained data, fetched on the first scan and kept from then on
+          // so OCR starts offline. The directory name is a hash of the files,
+          // so CacheFirst is safe. A device uses three of them; six leaves
+          // room for the previous set until the new one has been fetched.
+          {
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/ocr\/[0-9a-f]{12}\/[^/]+$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'ocr-engine',
+              expiration: { maxEntries: 6 },
+              cacheableResponse: { statuses: [200] },
             },
           },
           {

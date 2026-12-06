@@ -52,6 +52,12 @@ function copyrightOf(text) {
   return m ? m[1].trim() : null;
 }
 
+// Packages whose own metadata says less than what they carry.
+const NOTES = {
+  '@tesseract.js-data/eng':
+    'Tesseract’s English trained data, from tesseract-ocr/tessdata, which is Apache-2.0. The npm package that wraps it declares MIT and ships no licence file of its own.',
+};
+
 const pkgs = new Map();
 function walk(name, fromDir) {
   if (pkgs.has(name) || name.startsWith('@mtg/')) return;
@@ -67,6 +73,7 @@ function walk(name, fromDir) {
     copyright: copyrightOf(licenseText),
     text: licenseText,
     notice: readMatching(r.dir, NOTICE_FILE),
+    note: NOTES[name] ?? null,
   });
   for (const dep of Object.keys(r.json.dependencies ?? {})) walk(dep, r.dir);
 }

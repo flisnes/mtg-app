@@ -13,16 +13,18 @@ import { plural } from '../util/format.js';
 // page — Profile used to be buried two taps deep in Community.
 
 export function AccountMenu() {
-  const { session, syncReady, pendingChanges, sync } = useAccount();
+  const { session, phase, ended, pendingChanges, sync } = useAccount();
   const signedIn = !!session;
   const username = session?.username;
   const ownAvatar = useOwnAvatar(session);
 
   // Subtle sync indicator on the account button: green = synced, amber =
-  // syncing or changes waiting (or the join-account decision pending), red =
-  // sync error. Signed out shows no dot at all.
+  // syncing or changes waiting (or the join-account decision pending, or a
+  // first sync not finished), red = sync error. Signed out shows no dot at
+  // all, unless the session was ended for the user: then it is red, because a
+  // device that stopped syncing without saying so is the thing to avoid.
   const syncTone =
-    sync.phase === 'error' ? 'err' : sync.phase === 'syncing' || pendingChanges > 0 || !syncReady ? 'busy' : 'ok';
+    sync.phase === 'error' ? 'err' : sync.phase === 'syncing' || pendingChanges > 0 || phase !== 'ready' ? 'busy' : 'ok';
   const syncLabel =
     sync.phase === 'error'
       ? 'sync problem'
@@ -30,9 +32,12 @@ export function AccountMenu() {
         ? 'syncing…'
         : pendingChanges > 0
           ? `${pendingChanges} ${plural(pendingChanges, 'change')} waiting to sync`
-          : !syncReady
+          : phase === 'deciding'
             ? 'sync setup pending'
-            : 'synced';
+            : phase !== 'ready'
+              ? 'first sync not finished'
+              : 'synced';
+  const endedLabel = ended && !signedIn ? `signed out of ${ended.username}, sign in again to sync` : null;
 
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
@@ -60,8 +65,14 @@ export function AccountMenu() {
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={signedIn ? `Account menu: signed in as ${username} (${syncLabel})` : 'Account menu'}
-        title={signedIn ? `Signed in as ${username} (${syncLabel})` : 'Account'}
+        aria-label={
+          signedIn
+            ? `Account menu: signed in as ${username} (${syncLabel})`
+            : endedLabel
+              ? `Account menu: ${endedLabel}`
+              : 'Account menu'
+        }
+        title={signedIn ? `Signed in as ${username} (${syncLabel})` : endedLabel ? `Account: ${endedLabel}` : 'Account'}
       >
         {signedIn && ownAvatar ? (
           <Avatar avatar={ownAvatar} username={username ?? ''} size={28} />
@@ -69,6 +80,7 @@ export function AccountMenu() {
           <Icon name="account" size={22} />
         )}
         {signedIn && <span className={`header-account-dot header-account-dot-${syncTone}`} aria-hidden />}
+        {endedLabel && <span className="header-account-dot header-account-dot-err" aria-hidden />}
       </button>
       {open && (
         <div className="options-pop account-menu-pop" role="menu" aria-label="Account menu">
@@ -76,6 +88,12 @@ export function AccountMenu() {
             <div className="account-menu-head">
               <span className="account-menu-name">{username}</span>
               <span className={`account-menu-sync account-menu-sync-${syncTone}`}>{syncLabel}</span>
+            </div>
+          )}
+          {endedLabel && ended && (
+            <div className="account-menu-head">
+              <span className="account-menu-name">{ended.username}</span>
+              <span className="account-menu-sync account-menu-sync-err">signed out, sign in again to sync</span>
             </div>
           )}
           {items.map((it) => (

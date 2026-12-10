@@ -2,6 +2,14 @@
 
 Testers: the app shows an "Update now" banner when a new version is published.
 
+## 0.202.10
+
+- **Fixed: deleting your data and signing back in brings your collection back.** Sign out, press "Delete all my data", sign in to the same account: the app said "syncing" and showed an empty collection, and it stayed empty. The device still remembered how far it had synced, so it believed it had everything and asked the server for nothing. Wiping the device now forgets that bookmark, and the next sign-in downloads the account. Replacing a device's data with a transfer from another device had the same flaw and gets the same fix: signing in afterwards asks which side wins.
+- **Fixed: a sign-in that drops half way no longer offers to erase your cards.** If the connection failed right after the password was accepted, the app was left signed in but not joined, and Settings showed "This account already has synced data" with a red "Replace this device's data" button, even for an account with nothing in it. Pressing it emptied the device and downloaded nothing (measured: 3 cards before, 0 after). A sign-in now stores nothing until it knows what it is joining, and then stores all of it at once. One that fails leaves you signed out with your data untouched, and trying again works. Wrath of God should cost four mana, not one dropped connection.
+- **Fixed: a session the server has ended shows as signed out.** When a session expired or was revoked, the app kept showing the account as signed in, with a "sync problem" that no retry could fix. It now signs the device out, says so in Settings and with a red dot on the account button, and fills in your username for you. Your cards and unsynced changes stay on the device and sync once you sign in again.
+- **Changed: Settings says when a first sync is still going.** "Uploading this device's data" or "Downloading your account's data" until the first full sync is through. Offline right after signing in, it used to say "Everything is synced" about an account it had not downloaded yet.
+- **Under the hood: "this device has joined the account" is stored, not guessed.** It used to be read off two settings rows that could disagree. One module now keeps an explicit phase (signed out, deciding, seeding, pulling, ready) and is the only code that changes it, and the sync engine runs only once the device has joined. 43 tests cover the sign-in decision table with a failure injected at every step. All three bugs were reproduced in the browser on the old build first. Devices that are already signed in carry over as they are.
+
 ## 0.202.9
 
 - **Fixed: a card update reaches the search you have open.** When card data updated in the background, results already on screen kept the old list until you changed the query, and the Spoilers page kept its old set list until you left and came back. Both now refresh the moment the update lands, so a new set shows up where you are looking. No mulligan needed.

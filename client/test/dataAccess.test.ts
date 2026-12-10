@@ -3,6 +3,7 @@ import type { CollectionEntry, DeckCard, OracleCard, TradeLine, UserEvent } from
 import { db, USER_DATA_TABLES } from '../src/db/schema.js';
 import { changeInstalled } from '../src/cardDb/installed.js';
 import { priceShardKey } from '../src/cardDb/prices.js';
+import { beginDeciding, getSyncState } from '../src/account/link.js';
 import { setSetting } from '../src/db/settings.js';
 import {
   addDeckCard,
@@ -1387,8 +1388,19 @@ describe('whole-device writers', () => {
     expect(await outbox()).toEqual([]);
   });
 
+  test('a wipe or a replace forgets the sync cursor: it described rows that are gone', async () => {
+    const cursor = { clientId: 'c', account: 'u', cursor: 40 };
+    await setSetting('syncState', cursor);
+    await replaceAllUserData(empty);
+    expect(await getSyncState()).toBeUndefined();
+
+    await setSetting('syncState', cursor);
+    await deleteAllUserData();
+    expect(await getSyncState()).toBeUndefined();
+  });
+
   test('replaceAllUserData refuses while signed in', async () => {
-    await setSetting('accountSession', { token: 't', username: 'u' });
+    await beginDeciding({ token: 't', username: 'u' });
     await addToCollection({ ...BOLT, ...copy });
     await expect(replaceAllUserData(empty)).rejects.toThrow(/Sign out/);
     expect(await db.collection.count()).toBe(1);

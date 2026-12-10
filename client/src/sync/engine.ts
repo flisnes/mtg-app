@@ -11,9 +11,20 @@ import {
 } from '@mtg/shared';
 import * as api from '../account/api.js';
 import { accountsEnabled } from '../account/config.js';
+import {
+  adoptLegacyLink,
+  caughtUp,
+  endSession,
+  getSyncState,
+  isJoined,
+  readLink,
+  saveSyncState,
+  type AccountLink,
+  type JoinedPhase,
+} from '../account/link.js';
 import { db } from '../db/schema.js';
 import { readOwnTradelist, readOwnWishlist } from '../db/ownLists.js';
-import { getSetting, setSetting, deleteSetting } from '../db/settings.js';
+import { getSetting, setSetting } from '../db/settings.js';
 import { tradeEnabled, tradeWsUrl } from '../trade/config.js';
 import { sanitizeSyncedRow } from '../transfer/payload.js';
 import { stagePutMany } from './outbox.js';
@@ -28,39 +39,19 @@ import { stagePutMany } from './outbox.js';
 // Server rows are applied DIRECTLY to the Dexie tables — never through
 // dataAccess — so they are not re-staged into the outbox or re-evented.
 
-// Keep in sync with account/session.ts KEY_SESSION (read directly to avoid an
-// import cycle: session.ts imports this module for the login flows).
-const KEY_SESSION = 'accountSession';
-export const KEY_SYNC_STATE = 'syncState';
+// Who is signed in, whether this device has joined the account, and the cursor
+// row all live in account/link.ts. The engine runs while the link is joined
+// (seeding, pulling or ready), writes its own cursor, and tells the link when a
+// first seed or pull has caught up.
 
-interface StoredSession {
-  token: string;
-  username: string;
-}
+type Joined = AccountLink & { phase: JoinedPhase };
 
-export interface SyncState {
-  /** Random per-device id; the server uses it to skip echo notifications. */
-  clientId: string;
-  /** The account this state belongs to (sign-in to another account resets it). */
-  account: string;
-  /** Highest server seq applied locally. */
-  cursor: number;
-  /**
-   * Set while this device is pulling the account from scratch (after a reseed
-   * or a repair rewind) and has not caught up yet. Sent to the server so it
-   * serves the next page instead of ordering another reseed, and remembered
-   * across restarts so a reseed interrupted half way doesn't wipe twice.
-   */
-  reseeding?: true;
-}
-
-export function getSyncState(): Promise<SyncState | undefined> {
-  return getSetting<SyncState>(KEY_SYNC_STATE);
-}
-
-export async function clearSyncState(): Promise<void> {
-  await deleteSetting(KEY_SYNC_STATE);
-  await db.outbox.clear();
+/** The joined link, if there is one and the cursor on record belongs to it. */
+async function joinedLink(): Promise<Joined | null> {
+  const link = await readLink();
+  if (!isJoined(link)) return null;
+  const state = await getSyncState();
+  return state && state.account === link.session.username ? link : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -272,20 +263,18 @@ function requestSync(delayMs = 2000): void {
  */
 export async function syncNow(): Promise<void> {
   if (!accountsEnabled()) return;
-  const session = await getSetting<StoredSession>(KEY_SESSION);
-  if (!session) return;
-  const state = await getSyncState();
-  if (!state || state.account !== session.username) return; // login flow not done
+  if (!(await joinedLink())) return; // signed out, or the join decision is still open
   if (!navigator.onLine) return; // the 'online' listener will retry
 
   await withSyncLock(async () => {
-    // Re-read the session/state INSIDE the lock: a sign-out (or sign-in to
-    // another account) may have landed between the checks above and acquiring
-    // the lock, and clearSyncState() deleting the row must not be undone by a
-    // stale in-flight write below.
-    const locked = await getSetting<StoredSession>(KEY_SESSION);
+    // Re-read the link INSIDE the lock: a sign-out (or sign-in to another
+    // account) may have landed between the check above and acquiring the lock,
+    // and a deleted sync state must not be undone by a stale in-flight write
+    // below.
+    const link = await joinedLink();
     const lockedState = await getSyncState();
-    if (!locked || !lockedState || lockedState.account !== locked.username) return;
+    if (!link || !lockedState) return;
+    const locked = link.session;
 
     if (retryTimer) clearTimeout(retryTimer);
     setStatus({ ...status, phase: 'syncing' });
@@ -306,6 +295,8 @@ export async function syncNow(): Promise<void> {
       // saved, so memory stays flat and an interrupted reseed loses less.
       let buffered: SyncChange[] = [];
       let publishedAnything = false;
+      // Both directions drained: what ends a first seed or pull.
+      let drained = false;
       // Bounded loop: each pass pushes ≤SYNC_MAX_PUSH and pulls ≤SYNC_MAX_PULL.
       for (let pass = 0; pass < 100; pass++) {
         const batch = await db.outbox.limit(SYNC_MAX_PUSH).toArray();
@@ -335,7 +326,7 @@ export async function syncNow(): Promise<void> {
           buffered = [];
           const reset = await getSyncState();
           if (!reset || reset.account !== locked.username) return;
-          await setSetting(KEY_SYNC_STATE, { ...reset, cursor, reseeding: true } satisfies SyncState);
+          await saveSyncState({ ...reset, cursor, reseeding: true });
           continue;
         }
 
@@ -363,14 +354,18 @@ export async function syncNow(): Promise<void> {
         const current = await getSyncState();
         if (!current || current.account !== locked.username) return;
         const { reseeding: _was, ...rest } = current;
-        await setSetting(KEY_SYNC_STATE, { ...rest, cursor, ...(reseeding ? { reseeding: true as const } : {}) } satisfies SyncState);
+        await saveSyncState({ ...rest, cursor, ...(reseeding ? { reseeding: true as const } : {}) });
 
         // Nothing past the blocked change can be pulled, so looping would only
         // re-fetch the same page. The rows wait on the server until this device
         // updates and knows the table.
         if (blockedFrom !== null) break;
-        if (!res.hasMore && (await db.outbox.count()) === 0) break;
+        if (!res.hasMore && (await db.outbox.count()) === 0) {
+          drained = true;
+          break;
+        }
       }
+      if (drained && link.phase !== 'ready') await caughtUp(locked.username);
       failures = 0;
       setStatus({ phase: 'idle', lastSyncAt: Date.now() });
       if (publishedAnything) {
@@ -379,10 +374,11 @@ export async function syncNow(): Promise<void> {
         void import('../account/notifications.js').then((m) => m.fetchMatchesNow());
       }
     } catch (err) {
-      // A revoked/expired token (401) will fail forever; stop retrying and wait
-      // for a real sign-in to restart sync (mirrors the WS socketAuthFailed latch).
+      // A revoked or expired token (401) will fail forever, so there is nothing
+      // to retry. The refusal has already ended the session (sessionRefused,
+      // below): the account screens show signed out, with a note saying why.
       if (err instanceof api.ApiError && err.status === 401) {
-        setStatus({ phase: 'error', lastSyncAt: status.lastSyncAt, message: 'Signed out. Sign in again to sync.' });
+        setStatus({ phase: 'idle', lastSyncAt: status.lastSyncAt });
         return;
       }
       failures += 1;
@@ -397,42 +393,26 @@ export async function syncNow(): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Login-flow initialization (called by account/session.ts)
+// For the sign-in flows (account/session.ts)
 // ---------------------------------------------------------------------------
 
-async function baseState(username: string): Promise<SyncState> {
-  const prior = await getSyncState();
-  return { clientId: prior?.clientId ?? crypto.randomUUID(), account: username, cursor: 0 };
-}
+/** The synced tables, for a transaction that stages a seed. */
+export const SYNCED_TABLES = Object.values(TABLES);
 
 /**
- * First device on the account: everything local becomes the account's data.
- * Stages every user-data row and starts pushing.
+ * Make the outbox every synced row this device holds: what the first device on
+ * an account pushes. Runs inside the caller's transaction (SYNCED_TABLES and
+ * the outbox), together with the move that joins the account, so a seed cut
+ * short leaves neither a half-staged outbox nor a join without one.
  */
-export async function initSeedSync(username: string): Promise<void> {
-  await db.transaction('rw', [...Object.values(TABLES), db.outbox], async () => {
-    await db.outbox.clear();
-    for (const [tbl, table] of Object.entries(TABLES) as [SyncTable, (typeof TABLES)['collection']][]) {
-      const rows = await table.toArray();
-      // One bulk stage per table instead of a put per row — first sign-in on a
-      // large collection stages tens of thousands of rows and blocked on this.
-      await stagePutMany(tbl, rows as Parameters<typeof stagePutMany>[1]);
-    }
-  });
-  await setSetting(KEY_SYNC_STATE, await baseState(username));
-  onSessionChanged();
-}
-
-/** Device with no local data joining an account that has data: pull everything. */
-export async function initPullSync(username: string): Promise<void> {
+export async function stageEverything(): Promise<void> {
   await db.outbox.clear();
-  await setSetting(KEY_SYNC_STATE, await baseState(username));
-  onSessionChanged();
-}
-
-/** Same account, cursor intact (e.g. sign-out → sign-in): pick up where we left off. */
-export function resumeSync(): void {
-  onSessionChanged();
+  for (const [tbl, table] of Object.entries(TABLES) as [SyncTable, (typeof TABLES)['collection']][]) {
+    const rows = await table.toArray();
+    // One bulk stage per table instead of a put per row — first sign-in on a
+    // large collection stages tens of thousands of rows and blocked on this.
+    await stagePutMany(tbl, rows as Parameters<typeof stagePutMany>[1]);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -455,12 +435,13 @@ function closeSocket(): void {
 async function ensureSocket(): Promise<void> {
   if (!accountsEnabled() || !tradeEnabled() || socketAuthFailed) return;
   if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
-  const session = await getSetting<StoredSession>(KEY_SESSION);
+  const link = await joinedLink();
   const state = await getSyncState();
-  if (!session || !state || state.account !== session.username) {
+  if (!link || !state) {
     closeSocket();
     return;
   }
+  const session = link.session;
 
   const ws = new WebSocket(tradeWsUrl());
   socket = ws;
@@ -481,9 +462,11 @@ async function ensureSocket(): Promise<void> {
         if (s && msg.seq > s.cursor) void syncNow();
       });
     } else if (msg.type === 'error' && msg.code === 'unauthorized') {
-      // Stale token — stop reconnecting until the session changes.
+      // Stale token: stop reconnecting until the session changes, and end the
+      // session, the same as a 401 from the API.
       socketAuthFailed = true;
       closeSocket();
+      void sessionRefused(session.token);
     }
   };
   ws.onclose = () => {
@@ -500,6 +483,26 @@ export function onSessionChanged(): void {
   void ensureSocket();
   void syncNow();
 }
+
+/**
+ * The server refused a token. If it is the one this device is signed in with,
+ * the session is over: the link drops it (leaving a note for the account
+ * screens), the socket closes, and nothing retries until someone signs in.
+ * The sync state and the outbox stay, so that sign-in resumes.
+ */
+async function sessionRefused(token: string): Promise<void> {
+  try {
+    if (!(await endSession(token))) return;
+  } catch {
+    return; // the settings write failed: the next refused call tries again
+  }
+  setStatus({ phase: 'idle', lastSyncAt: status.lastSyncAt });
+  onSessionChanged();
+}
+
+// Wired when the module loads, not in initSyncEngine: that runs after first
+// paint, and a profile or Community request can be refused before it.
+api.onTokenRefused((token) => void sessionRefused(token));
 
 // ---------------------------------------------------------------------------
 // One-time repairs
@@ -610,7 +613,7 @@ async function runOneTimeRepairs(): Promise<void> {
   if (pending.length === 0) return;
   const state = await getSyncState();
   if (state && state.cursor > 0) {
-    await setSetting(KEY_SYNC_STATE, { ...state, cursor: 0, reseeding: true } satisfies SyncState);
+    await saveSyncState({ ...state, cursor: 0, reseeding: true });
   }
   await setSetting(KEY_REPAIRS, [...done, ...pending]);
 }
@@ -661,11 +664,14 @@ export function initSyncEngine(): void {
   // cut id any more, so it only ever finds the rows older builds left behind.
   void dropCutBehaviorRows().catch(() => {});
 
-  // Repairs first: a rewound cursor must be durable before anything can pull,
-  // including a sync_notify off the socket (which would save the old cursor back
-  // and strand the repair, since it is only ever attempted once). If it fails,
-  // sync still starts and the repair retries on the next app open.
-  void runOneTimeRepairs()
+  // A session row from an older build gets its phase before anything reads it
+  // as joined. Then repairs: a rewound cursor must be durable before anything
+  // can pull, including a sync_notify off the socket (which would save the old
+  // cursor back and strand the repair, since it is only ever attempted once).
+  // If either fails, sync still starts and both retry on the next app open.
+  void adoptLegacyLink()
+    .catch(() => {})
+    .then(() => runOneTimeRepairs())
     .catch(() => {})
     .then(() => {
       void ensureSocket();

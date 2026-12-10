@@ -1,119 +1,149 @@
 import { deleteAllUserData } from '../db/dataAccess.js';
-import { db } from '../db/schema.js';
-import { deleteSetting, getSetting, setSetting } from '../db/settings.js';
-import {
-  clearSyncState,
-  getSyncState,
-  initPullSync,
-  initSeedSync,
-  onSessionChanged,
-  resumeSync,
-} from '../sync/engine.js';
+import { db, USER_DATA_TABLES } from '../db/schema.js';
+import { deleteSetting } from '../db/settings.js';
+import { logError } from '../errorLog.js';
+import { SYNCED_TABLES, onSessionChanged, stageEverything } from '../sync/engine.js';
 import * as api from './api.js';
+import { KEY_LAST_FETCH_AT, KEY_NOTIFICATIONS } from './notifications.js';
+import {
+  beginDeciding,
+  forgetAccount,
+  getAccountSession,
+  getSyncState,
+  joinAccount,
+  leaveAccount,
+  planJoin,
+  readLink,
+  type AccountSession,
+  type JoinPlan,
+} from './link.js';
 
-// Account session + the sign-in/out flows. The session (bearer token) lives in
-// the settings table like other app state.
+// The sign-in and sign-out flows: the calls to the server, and which move of
+// the account link (link.ts) follows from the answer.
 //
-// Data movement is row-level sync (sync/engine.ts), which replaced the old
-// whole-snapshot backup/restore in the 2026-07 sync plan. The only decision
-// made HERE is what happens when a device first joins an account:
-//   - account empty            → this device seeds it (its data uploads)
-//   - account has data, device
-//     is empty                 → the device just pulls
-//   - both have data           → "server wins after first seed": the caller
-//     must confirm replacing this device's data (confirmReplaceWithAccount)
-//   - same account, synced
-//     before                   → resume the cursor; offline edits push as-is
+// Data movement is row-level sync (sync/engine.ts). The only decision made
+// HERE is what happens when a device joins an account, and planJoin in link.ts
+// is its table: resume, seed, pull, or let the user decide.
+//
+// Nothing is stored until the decision is known, and then everything that goes
+// with it is stored in one transaction: the session, its phase, the cursor,
+// and the outbox as the seed or the pull needs it. So a sign-in that fails at
+// any step (the server unreachable after the password was accepted, a write
+// that does not land, the tab closed) leaves the device signed out, with its
+// data, its cursor and its outbox as they were. Before v0.202.10 the session
+// was saved first, and a sign-in cut short showed "replace this device's data"
+// for an account that had nothing to replace it with.
 
-export const KEY_SESSION = 'accountSession';
-
-export interface AccountSession {
-  token: string;
-  username: string;
-}
-
-export function getAccountSession(): Promise<AccountSession | undefined> {
-  return getSetting<AccountSession>(KEY_SESSION);
-}
-
-async function saveSession(token: string, username: string): Promise<void> {
-  await setSetting(KEY_SESSION, { token, username } satisfies AccountSession);
-}
-
-async function clearAccountState(): Promise<void> {
+async function clearAccountCaches(): Promise<void> {
   await Promise.all([
-    deleteSetting(KEY_SESSION),
     // Legacy snapshot-era keys — removed so old installs don't keep stale state.
     deleteSetting('accountLastBackup'),
     deleteSetting('accountSyncConflict'),
     deleteSetting('accountAutoBackup'),
     deleteSetting('accountLastAutoBackupAt'),
-    // Match-notification cache (account/notifications.ts). Deleted by literal to
-    // avoid an import cycle; keep in sync with KEY_NOTIFICATIONS / KEY_LAST_FETCH_AT.
-    deleteSetting('matchNotifications'),
-    deleteSetting('matchLastFetchAt'),
+    // Another account's matches are not this one's.
+    deleteSetting(KEY_NOTIFICATIONS),
+    deleteSetting(KEY_LAST_FETCH_AT),
   ]);
 }
 
-/** How a sign-in proceeded — 'confirm_replace' means nothing happened yet. */
-type SignInAction = 'resumed' | 'seeded' | 'pulled' | 'confirm_replace';
+/** A token the server issued that this device will not keep: best-effort revoke. */
+function abandon(token: string): void {
+  void api.logout(token).catch(() => {});
+}
+
+/** Store the session and everything its plan needs, or nothing at all. */
+async function commit(session: AccountSession, plan: JoinPlan): Promise<void> {
+  await db.transaction('rw', [...SYNCED_TABLES, db.outbox, db.settings], async () => {
+    await clearAccountCaches();
+    if (plan === 'decide') {
+      await beginDeciding(session);
+      return;
+    }
+    // Seed: everything local becomes the account's data. Pull: nothing local
+    // is owed to it (planJoin found the device empty). Resume: the outbox is
+    // exactly what was edited while signed out, and it pushes as it is.
+    if (plan === 'seed') await stageEverything();
+    if (plan === 'pull') await db.outbox.clear();
+    await joinAccount(session, plan);
+  });
+}
+
+/**
+ * Sealed items count as local data too: a device whose only rows are unopened
+ * boxes must not silently pull-and-forget them (a pull empties the outbox, so
+ * nothing would ever push them to the account).
+ */
+async function countLocalRows(): Promise<number> {
+  const counts = await Promise.all([
+    db.collection.count(),
+    db.sealedItems.count(),
+    db.wishlist.count(),
+    db.decks.count(),
+    db.trades.count(),
+  ]);
+  return counts.reduce((a, b) => a + b, 0);
+}
 
 export async function signUp(username: string, password: string, inviteCode: string): Promise<void> {
   const res = await api.register(username, password, inviteCode);
-  await clearAccountState();
-  await saveSession(res.token, res.username);
   // A brand-new account is empty by definition: this device seeds it.
-  await initSeedSync(res.username);
+  try {
+    await commit({ token: res.token, username: res.username }, 'seed');
+  } catch (err) {
+    abandon(res.token);
+    logError('account', `join after register failed: ${err instanceof Error ? err.message : String(err)}`);
+    // The account exists now, so "Create account" would answer "name taken".
+    throw new Error('Your account was created, but this device could not finish joining it. Use Sign in to try again.');
+  }
+  onSessionChanged();
 }
+
+/** How a sign-in proceeded — 'confirm_replace' means the user still has to decide. */
+type SignInAction = 'resumed' | 'seeded' | 'pulled' | 'confirm_replace';
+
+const ACTIONS: Record<JoinPlan, SignInAction> = {
+  resume: 'resumed',
+  seed: 'seeded',
+  pull: 'pulled',
+  decide: 'confirm_replace',
+};
 
 export async function signIn(username: string, password: string): Promise<SignInAction> {
   const res = await api.login(username, password);
-  const prior = await getSyncState();
-  await clearAccountState();
-  await saveSession(res.token, res.username);
-
-  const me = await api.me(res.token);
-  const serverSeq = me.sync?.seq ?? 0;
-
-  // Same account, synced before, server not reset → resume; offline edits in
-  // the outbox simply push.
-  if (prior && prior.account === res.username && prior.cursor > 0 && serverSeq >= prior.cursor) {
-    resumeSync();
-    return 'resumed';
+  const session: AccountSession = { token: res.token, username: res.username };
+  let plan: JoinPlan;
+  try {
+    const me = await api.me(res.token);
+    plan = planJoin({
+      username: res.username,
+      prior: await getSyncState(),
+      serverSeq: me.sync?.seq ?? 0,
+      localRows: await countLocalRows(),
+    });
+    await commit(session, plan);
+  } catch (err) {
+    abandon(res.token);
+    throw err;
   }
-
-  if (serverSeq === 0) {
-    await initSeedSync(res.username);
-    return 'seeded';
-  }
-
-  // Sealed items count as local data too: a device whose only rows are
-  // unopened boxes must not silently pull-and-forget them (initPullSync clears
-  // the outbox, so nothing would ever push them to the account).
-  const localRows =
-    (await db.collection.count()) +
-    (await db.sealedItems.count()) +
-    (await db.wishlist.count()) +
-    (await db.decks.count()) +
-    (await db.trades.count());
-  if (localRows === 0) {
-    await initPullSync(res.username);
-    return 'pulled';
-  }
-
-  // Both sides have data: the caller must confirm the replace (server wins).
-  return 'confirm_replace';
+  onSessionChanged();
+  return ACTIONS[plan];
 }
 
 /**
  * The confirmed "server wins" path: wipe this device's user data (events and
- * outbox included) and pull the account's data.
+ * outbox included) and pull the account's data. Only from `deciding`, and in
+ * one transaction with the wipe, so the device is never left empty and still
+ * waiting for a decision, or wiped for a session that has since ended.
  */
 export async function confirmReplaceWithAccount(): Promise<void> {
-  const session = await getAccountSession();
-  if (!session) throw new Error('not signed in');
-  await deleteAllUserData();
-  await initPullSync(session.username);
+  await db.transaction('rw', [...USER_DATA_TABLES, db.outbox, db.settings], async () => {
+    const link = await readLink();
+    if (link.phase !== 'deciding') throw new Error('There is nothing to confirm: sign in again.');
+    await deleteAllUserData();
+    await joinAccount(link.session, 'pull');
+  });
+  onSessionChanged();
 }
 
 /** Sign out on this device (local data stays). Best-effort server-side revoke. */
@@ -128,7 +158,8 @@ export async function signOut(): Promise<void> {
   }
   // The sync state + outbox survive: signing back into the same account
   // resumes the cursor and pushes anything edited while signed out.
-  await clearAccountState();
+  await clearAccountCaches();
+  await leaveAccount();
   onSessionChanged();
 }
 
@@ -136,7 +167,7 @@ export async function signOut(): Promise<void> {
 export async function deleteAccount(): Promise<void> {
   const session = await getAccountSession();
   if (session) await api.deleteAccount(session.token);
-  await clearAccountState();
-  await clearSyncState();
+  await clearAccountCaches();
+  await forgetAccount();
   onSessionChanged();
 }

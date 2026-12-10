@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getSetting } from '../db/settings.js';
 import { accountsEnabled } from './config.js';
-import { KEY_SESSION, type AccountSession } from './session.js';
+import { getAccountSession } from './link.js';
 import {
   KEY_NOTIFICATIONS,
   activeItems,
@@ -24,8 +24,7 @@ interface NotificationsView {
 export function useNotifications(): NotificationsView {
   const view = useLiveQuery(async (): Promise<{ items: NotificationItem[]; hasNew: boolean; fetchedAt: number | undefined }> => {
     // Signed out → nothing to show (and stale state stays hidden).
-    const session = await getSetting<AccountSession>(KEY_SESSION);
-    if (!session) return { items: [], hasNew: false, fetchedAt: undefined };
+    if (!(await getAccountSession())) return { items: [], hasNew: false, fetchedAt: undefined };
     const stored = (await getSetting<StoredNotifications>(KEY_NOTIFICATIONS)) ?? null;
     return { items: activeItems(stored), hasNew: hasNew(stored), fetchedAt: stored?.fetchedAt };
   }, []);

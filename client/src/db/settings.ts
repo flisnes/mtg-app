@@ -9,7 +9,11 @@ import { db } from './schema.js';
 //   pricesUpdatedAt — ISO date shown as "prices updated <date>"
 //   activeTrade     — persisted in-flight trade session (resume prompt)
 //   activeSoloTrade — in-flight solo trade's snapshot, both sides (resume prompt)
-//   accountSession  — signed-in account {token, username} (account/session.ts)
+//   accountSession  — signed-in account {token, username, phase}; the phase says
+//     how far this device is into joining it (account/link.ts, the only writer)
+//   syncState       — the sync cursor for the account this device joined (the
+//     engine moves it; account/link.ts creates and forgets it)
+//   accountEnded    — note left when a session ended without a sign-out (link.ts)
 //   goblinMode      — unlocks the collection pile view (useGoblinMode.ts)
 //   ownProfile      — cached own profile {username, profile}: the header's picture and
 //     Share's favorite check (account/ownProfile.ts; replaces ownProfileAvatar)

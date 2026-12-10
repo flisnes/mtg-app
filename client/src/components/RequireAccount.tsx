@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import type { AccountSession } from '../account/session.js';
+import type { AccountSession } from '../account/link.js';
 import { useAccount } from '../account/useAccount.js';
 import { EmptyState, Page } from '../routes/Page.js';
 

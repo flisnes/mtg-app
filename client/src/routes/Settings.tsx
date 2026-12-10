@@ -2,14 +2,8 @@ import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNo
 import { Link } from 'react-router-dom';
 import { MIN_PASSWORD_CHARS, USERNAME_RE } from '@mtg/shared';
 import { apiErrorText, me } from '../account/api.js';
-import {
-  confirmReplaceWithAccount,
-  deleteAccount,
-  signIn,
-  signOut,
-  signUp,
-  type AccountSession,
-} from '../account/session.js';
+import { dismissEnded, type AccountSession, type EndedSession } from '../account/link.js';
+import { confirmReplaceWithAccount, deleteAccount, signIn, signOut, signUp } from '../account/session.js';
 import { useAccount } from '../account/useAccount.js';
 import { useApiQuery } from '../account/useApiQuery.js';
 import { MenuRow } from '../components/MenuRow.js';
@@ -228,12 +222,41 @@ function AccountSection() {
     );
   }
   if (account.session === undefined) return <PrefSection id="account" title="Account & sync" />;
-  return account.session ? <SignedIn /> : <SignedOut />;
+  return account.session ? <SignedIn /> : <SignedOut ended={account.ended} />;
 }
 
-function SignedOut() {
-  const [mode, setMode] = useState<'create' | 'signin'>('create');
-  const [username, setUsername] = useState('');
+/**
+ * The last session ended without the user signing out (account/link.ts). Says
+ * so, because the alternative is a device that quietly stopped syncing.
+ */
+function EndedNote({ ended }: { ended: EndedSession }) {
+  return (
+    <div className="conflict-panel" role="alert">
+      <p className="fine-print">
+        {ended.why === 'refused' ? (
+          <>
+            <strong>You were signed out of {ended.username} on this device</strong>: the server no longer accepts
+            its session. Sign in again to keep syncing. Your data is still here, and changes you make meanwhile
+            sync once you are back in.
+          </>
+        ) : (
+          <>
+            <strong>Signing in to {ended.username} was never finished on this device.</strong> Sign in again to
+            pick it up. Your data is still here.
+          </>
+        )}
+      </p>
+      <div className="confirm-row">
+        <button onClick={() => void dismissEnded()}>Dismiss</button>
+      </div>
+    </div>
+  );
+}
+
+function SignedOut({ ended }: { ended: EndedSession | null }) {
+  // Someone who was signed out wants back into that account, not a new one.
+  const [mode, setMode] = useState<'create' | 'signin'>(ended ? 'signin' : 'create');
+  const [username, setUsername] = useState(ended?.username ?? '');
   const [password, setPassword] = useState('');
   const [invite, setInvite] = useState('');
   const [agreed, setAgreed] = useState(false);
@@ -276,6 +299,7 @@ function SignedOut() {
       title="Account & sync"
       blurb="Optional: keep your collection in sync across your devices and share your trade and wishlists with other users."
     >
+      {ended && <EndedNote ended={ended} />}
 
       <div className="seg-row" role="tablist" aria-label="Account mode">
         <button
@@ -370,7 +394,7 @@ function AdminLink({ session }: { session: AccountSession }) {
 }
 
 function SignedIn() {
-  const { session, syncReady, pendingChanges, sync } = useAccount();
+  const { session, phase, pendingChanges, sync } = useAccount();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -411,7 +435,7 @@ function SignedIn() {
   return (
     <>
       <PrefSection id="account" title="Sync" blurb={`Signed in as ${session?.username ?? ''}.`}>
-        {!syncReady ? (
+        {phase === 'deciding' ? (
           <div className="conflict-panel" role="alert">
             <p className="fine-print">
               This account already has synced data, probably from another device. Joining the account{' '}
@@ -431,9 +455,15 @@ function SignedIn() {
           <>
             <p className="fine-print">
               {sync.phase === 'syncing'
-                ? 'Syncing…'
+                ? phase === 'seeding'
+                  ? 'Uploading this device’s data to your account…'
+                  : phase === 'pulling'
+                    ? 'Downloading your account’s data…'
+                    : 'Syncing…'
                 : sync.phase === 'error'
                   ? `Sync problem: ${sync.message ?? 'unknown error'} Changes are kept and retried automatically.`
+                  : phase === 'pulling'
+                    ? 'Your account’s data has not reached this device yet. It downloads as soon as the server can be reached.'
                   : pendingChanges > 0
                     ? navigator.onLine
                       ? `${pendingChanges} local ${plural(pendingChanges, 'change')} waiting to sync.`

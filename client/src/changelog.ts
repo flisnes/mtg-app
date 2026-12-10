@@ -32,6 +32,23 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_RECENT: ChangelogEntry[] = [
   {
+    version: '0.202.10',
+    changes: [
+      {
+        kind: 'fixed',
+        text: 'Signing in again after "Delete all my data" now brings your collection back from your account. It used to stay empty.',
+      },
+      {
+        kind: 'fixed',
+        text: 'A sign-in that loses its connection half way leaves you signed out with your cards untouched. It no longer offers to replace everything on this device.',
+      },
+      {
+        kind: 'changed',
+        text: 'If the server ends your session, the app now shows you as signed out and says so, with a red dot on the account button. Sign in again to keep syncing.',
+      },
+    ],
+  },
+  {
     version: '0.202.9',
     changes: [
       {

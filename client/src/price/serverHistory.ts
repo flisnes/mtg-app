@@ -1,7 +1,7 @@
 import type { PriceHistory } from '@mtg/shared';
 import { accountsEnabled } from '../account/config.js';
 import { getPrices } from '../account/api.js';
-import { getAccountSession } from '../account/session.js';
+import { getAccountSession } from '../account/link.js';
 import { db } from '../db/schema.js';
 import { mergeHistories, todayKey } from './history.js';
 

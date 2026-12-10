@@ -2,7 +2,7 @@ import type { MatchEntry } from '@mtg/shared';
 import { getSetting, setSetting } from '../db/settings.js';
 import * as api from './api.js';
 import { accountsEnabled } from './config.js';
-import { getAccountSession } from './session.js';
+import { getAccountSession } from './link.js';
 
 // Match notifications — pull-based, no push. The server computes the current
 // matches (users whose published lists overlap mine, either direction) on
@@ -16,7 +16,7 @@ import { getAccountSession } from './session.js';
 // match can resurface if the other user later adds a matching card.
 
 export const KEY_NOTIFICATIONS = 'matchNotifications';
-const KEY_LAST_FETCH_AT = 'matchLastFetchAt';
+export const KEY_LAST_FETCH_AT = 'matchLastFetchAt';
 
 /** Don't auto-refetch matches more than once per this window (app-open path). */
 const FETCH_MIN_INTERVAL_MS = 10 * 60 * 1000;

@@ -12,7 +12,7 @@ import {
   type TradeState,
   type WishLine,
 } from '@mtg/shared';
-import { getAccountSession } from '../account/session.js';
+import { getAccountSession } from '../account/link.js';
 import { applyCompletedTrade } from '../db/dataAccess.js';
 import { readOwnTradelist, readOwnWishlist } from '../db/ownLists.js';
 import { deleteSetting, getSetting, setSetting } from '../db/settings.js';

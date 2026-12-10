@@ -93,6 +93,18 @@ function unreadable(method: string, path: string, status: number, what: string):
   return new ApiError(status, null, what);
 }
 
+/**
+ * Told when the server answers 401 to a call that carried a token: that token
+ * is dead, whichever screen happened to ask. One listener, the sync engine,
+ * which has the account link end the session (sync/engine.ts). A wrong
+ * password is a 401 too, but login carries no token, so it never lands here.
+ */
+let tokenRefused: (token: string) => void = () => {};
+
+export function onTokenRefused(listener: (token: string) => void): void {
+  tokenRefused = listener;
+}
+
 async function request<T>(
   path: string,
   decode: Decoder<T>,
@@ -119,6 +131,7 @@ async function request<T>(
     } catch {
       // non-JSON error page (proxy, etc.)
     }
+    if (res.status === 401 && opts.token) tokenRefused(opts.token);
     throw new ApiError(res.status, body);
   }
   let raw: unknown;

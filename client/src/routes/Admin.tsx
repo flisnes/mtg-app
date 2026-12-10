@@ -1,7 +1,7 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import type { AdminJobName, AdminJobStatus, AdminUserRow } from '@mtg/shared';
 import { ApiError, adminDeleteUser, adminOverview, adminRevokeTokens, adminRunJob, apiErrorText } from '../account/api.js';
-import type { AccountSession } from '../account/session.js';
+import type { AccountSession } from '../account/link.js';
 import { useApiQuery } from '../account/useApiQuery.js';
 import { useConfirm } from '../components/ConfirmSheet.js';
 import { Icon } from '../components/icons.js';

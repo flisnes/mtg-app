@@ -1,8 +1,8 @@
 import { deleteAllUserData } from '../db/dataAccess.js';
-import { db, USER_DATA_TABLES } from '../db/schema.js';
+import { db, SYNCED_TABLES, USER_DATA_TABLES } from '../db/schema.js';
 import { deleteSetting } from '../db/settings.js';
 import { logError } from '../errorLog.js';
-import { SYNCED_TABLES, onSessionChanged, stageEverything } from '../sync/engine.js';
+import { onSessionChanged, stageEverything } from '../sync/engine.js';
 import * as api from './api.js';
 import { KEY_LAST_FETCH_AT, KEY_NOTIFICATIONS } from './notifications.js';
 import {
@@ -70,18 +70,14 @@ async function commit(session: AccountSession, plan: JoinPlan): Promise<void> {
 }
 
 /**
- * Sealed items count as local data too: a device whose only rows are unopened
- * boxes must not silently pull-and-forget them (a pull empties the outbox, so
- * nothing would ever push them to the account).
+ * How many rows this device holds in the synced tables, all of them. A pull
+ * empties the outbox, so nothing would ever push what was here before it: a
+ * device that holds anything is asked first, whichever table holds it. The
+ * list was hand-kept once and named five of the nine, so a device with only
+ * folders or history pulled and kept rows the account never saw.
  */
 async function countLocalRows(): Promise<number> {
-  const counts = await Promise.all([
-    db.collection.count(),
-    db.sealedItems.count(),
-    db.wishlist.count(),
-    db.decks.count(),
-    db.trades.count(),
-  ]);
+  const counts = await Promise.all(SYNCED_TABLES.map((t) => t.count()));
   return counts.reduce((a, b) => a + b, 0);
 }
 

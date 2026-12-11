@@ -1,21 +1,25 @@
 import Dexie, { type Table } from 'dexie';
-import type {
-  OracleCard,
-  Printing,
-  CollectionEntry,
-  WishlistEntry,
-  Deck,
-  DeckCard,
-  DeckFolder,
-  DeckBehavior,
-  Trade,
-  Setting,
-  PriceHistory,
-  PriceShard,
-  SealedItem,
-  SealedPriceHistory,
-  SyncChange,
-  UserEvent,
+import {
+  SYNC_TABLES,
+  USER_TABLE_NAMES,
+  type OracleCard,
+  type Printing,
+  type CollectionEntry,
+  type WishlistEntry,
+  type Deck,
+  type DeckCard,
+  type DeckFolder,
+  type DeckBehavior,
+  type Trade,
+  type Setting,
+  type PriceHistory,
+  type PriceShard,
+  type RowOf,
+  type SealedItem,
+  type SealedPriceHistory,
+  type SyncChange,
+  type UserEvent,
+  type UserTable,
 } from '@mtg/shared';
 import { recordDay, toCents } from '../price/history.js';
 import { groupBy } from '../util/groupBy.js';
@@ -256,22 +260,21 @@ export async function bulkGetPresent<T>(table: Table<T, string>, ids: string[]):
 
 export const db = new MtgDatabase();
 
+/** The Dexie table behind a registry entry: the names are the same on purpose. */
+export const userTable = <T extends UserTable>(name: T): Table<RowOf<T>, string> =>
+  db[name] as unknown as Table<RowOf<T>, string>;
+
+// Fails the build when the class above stops declaring a table the registry
+// names, or declares it with another row type.
+db satisfies { [T in UserTable]: Table<RowOf<T>, string> };
+
 /**
- * The user-data tables — the set serialized by device transfer and wiped by
- * "delete all my data". Card DB (oracleCards/printings/priceShards), settings,
- * and the sync outbox are deliberately not included. Keep in sync with
- * TransferPayload.
+ * The user-data tables: what "delete all my data" empties. Which ones a device
+ * transfer carries and which sync is the registry's to say (USER_TABLES in
+ * @mtg/shared). Card DB (oracleCards/printings/priceShards), settings and the
+ * sync outbox are not user data.
  */
-export const USER_DATA_TABLES = [
-  db.collection,
-  db.sealedItems,
-  db.wishlist,
-  db.decks,
-  db.deckCards,
-  db.deckFolders,
-  db.deckBehaviors,
-  db.trades,
-  db.priceHistories,
-  db.sealedPriceHistories,
-  db.events,
-];
+export const USER_DATA_TABLES: Table[] = USER_TABLE_NAMES.map(userTable);
+
+/** The ones whose rows sync through the account. */
+export const SYNCED_TABLES: Table[] = SYNC_TABLES.map(userTable);

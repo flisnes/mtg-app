@@ -7,25 +7,29 @@ import {
   REMOVAL_REASONS,
   SYNC_MAX_ROW_ID,
   sanitizeCardBehavior,
+  sanitizeRow,
+  sanitizeSyncedRow as sanitizeOwnRow,
+  type CardBehavior,
   type CollectionEntry,
   type Deck,
   type DeckCard,
+  type SyncTable,
   type UserEvent,
 } from '@mtg/shared';
-import {
-  PAYLOAD_VERSION,
-  sanitizeCollectionRow,
-  sanitizeDeckBehaviorRow,
-  sanitizeDeckCardRow,
-  sanitizeDeckRow,
-  sanitizeEventRow,
-  sanitizeSealedItemRow,
-  sanitizeSyncedRow,
-  sanitizeTradeRow,
-  sanitizeTransferPayload,
-  sanitizeWishlistRow,
-  type TransferPayload,
-} from '../src/transfer/payload.js';
+import { PAYLOAD_VERSION, sanitizeTransferPayload, type TransferPayload } from '../src/transfer/payload.js';
+
+// The per-table sanitizers these tests were written against, as the registry
+// (USER_TABLES in @mtg/shared) answers them now. The cases below are unchanged.
+const sanitizeCollectionRow = (raw: unknown) => sanitizeRow('collection', raw);
+const sanitizeSealedItemRow = (raw: unknown) => sanitizeRow('sealedItems', raw);
+const sanitizeWishlistRow = (raw: unknown) => sanitizeRow('wishlist', raw);
+const sanitizeDeckRow = (raw: unknown) => sanitizeRow('decks', raw);
+const sanitizeDeckCardRow = (raw: unknown) => sanitizeRow('deckCards', raw);
+const sanitizeDeckBehaviorRow = (raw: unknown, cleanBehavior?: (raw: unknown) => CardBehavior | null) =>
+  sanitizeRow('deckBehaviors', raw, { cleanBehavior });
+const sanitizeTradeRow = (raw: unknown) => sanitizeRow('trades', raw);
+const sanitizeEventRow = (raw: unknown) => sanitizeRow('events', raw);
+const sanitizeSyncedRow = (tbl: SyncTable, raw: unknown): { id: string } | null => sanitizeOwnRow(tbl, raw);
 
 // Rows the loose way a hostile/ancient sender would send them: everything is
 // unknown, the sanitizer must come back with a row the app can store, or null.

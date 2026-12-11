@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CollectionEntry, SyncChange } from '@mtg/shared';
-import { db, USER_DATA_TABLES } from '../src/db/schema.js';
+import { SYNC_TABLES, type CollectionEntry, type SyncChange } from '@mtg/shared';
+import { sampleRows } from '../../shared/test/sampleRows.js';
+import { db, USER_DATA_TABLES, userTable } from '../src/db/schema.js';
 import { getSetting, setSetting } from '../src/db/settings.js';
 import { stagePut } from '../src/sync/outbox.js';
 import {
@@ -306,6 +307,19 @@ describe('signing in', () => {
     expect(await ids()).toEqual(['bolt']);
     // The replaced rows were wiped, not deleted: the account never hears of them.
     expect([...server.rows.keys()]).toEqual(['collection:bolt']);
+  });
+
+  // A pull empties the outbox, so whatever the device held before it would
+  // never reach the account. The count once named five of the nine tables: a
+  // device holding only folders, card rules or history pulled without a word.
+  it.each([...SYNC_TABLES])('asks first when all the device holds is a row of %s', async (tbl) => {
+    onServer(entry('bolt'));
+    await userTable(tbl).bulkAdd(sampleRows(tbl).slice(0, 1) as never[]);
+
+    expect(await signIn(ME, 'pw')).toBe('confirm_replace');
+    expect(await phase()).toBe('deciding');
+    expect(await userTable(tbl).count()).toBe(1);
+    expect(syncCalls()).toBe(0);
   });
 
   it('lets the user back out of the decision with everything as it was', async () => {

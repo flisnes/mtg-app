@@ -32,6 +32,15 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_RECENT: ChangelogEntry[] = [
   {
+    version: '0.202.11',
+    changes: [
+      {
+        kind: 'changed',
+        text: 'Signing in on a device that holds only deck folders, card rules or history now asks before your account replaces them. It used to download the account without asking and keep the old rows where no other device saw them.',
+      },
+    ],
+  },
+  {
     version: '0.202.10',
     changes: [
       {
@@ -190,15 +199,6 @@ export const CHANGELOG_RECENT: ChangelogEntry[] = [
       {
         kind: 'changed',
         text: "A copy's traits read the same way everywhere now (condition, Foil, language, Signed), deck search results name the zone like the deck page does, deleting a container asks the same question from its page and its list, and the goblin-mode card back and history event sheets have a close button.",
-      },
-    ],
-  },
-  {
-    version: '0.201.2',
-    changes: [
-      {
-        kind: 'fixed',
-        text: 'Tapping + on a search result no longer re-runs the search under your finger, the Commander zone stops redrawing on every keystroke, and undoing a deck import writes the deck once instead of once per card.',
       },
     ],
   },

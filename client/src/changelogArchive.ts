@@ -1,4 +1,4 @@
-// The older half of the changelog (0.201.1 down to 0.98.0), split out of
+// The older half of the changelog (0.201.2 down to 0.98.0), split out of
 // changelog.ts so its weight lands in its own chunk. Reached only through
 // loadChangelog() — the About page's full history, or a device that's been
 // offline for a very long time.
@@ -8,6 +8,15 @@
 import type { ChangelogEntry } from './changelog.js';
 
 export const CHANGELOG_ARCHIVE: ChangelogEntry[] = [
+  {
+    version: '0.201.2',
+    changes: [
+      {
+        kind: 'fixed',
+        text: 'Tapping + on a search result no longer re-runs the search under your finger, the Commander zone stops redrawing on every keystroke, and undoing a deck import writes the deck once instead of once per card.',
+      },
+    ],
+  },
   {
     version: '0.201.1',
     changes: [

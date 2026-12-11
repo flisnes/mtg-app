@@ -9,7 +9,7 @@ import {
   SYNC_MAX_PUSH,
   SYNC_MAX_ROW_BYTES,
   SYNC_MAX_ROW_ID,
-  SYNC_TABLES,
+  isSyncTable,
   USERNAME_RE,
   clampStr,
   countsTowardDeck,
@@ -28,7 +28,6 @@ import {
   type ProfileResponse,
   type SyncChange,
   type SyncResponse,
-  type SyncTable,
   type TradeLine,
   type UserDeckResponse,
   type UserListsResponse,
@@ -225,8 +224,6 @@ export function registerAccountRoutes(app: FastifyInstance, store: AccountStore,
   // trust model as the snapshot blob) — only the envelope is validated here;
   // clients sanitize rows on apply exactly like device-transfer rows.
 
-  const SYNC_TABLE_SET = new Set<string>(SYNC_TABLES);
-
   app.post('/api/sync', { bodyLimit: 8 * 1024 * 1024 }, async (req, reply) => {
     const user = requireUser(req, reply);
     if (!user) return;
@@ -242,7 +239,7 @@ export function registerAccountRoutes(app: FastifyInstance, store: AccountStore,
     const changes: SyncChange[] = [];
     for (const raw of rawChanges) {
       const r = (raw ?? {}) as Record<string, unknown>;
-      const tbl = SYNC_TABLE_SET.has(r.tbl as string) ? (r.tbl as SyncTable) : null;
+      const tbl = isSyncTable(r.tbl) ? r.tbl : null;
       const rowId = clampStr(r.rowId, SYNC_MAX_ROW_ID);
       const updatedAt = Number(r.updatedAt);
       if (!tbl || !rowId || !Number.isFinite(updatedAt)) {

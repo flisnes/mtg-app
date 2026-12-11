@@ -1,9 +1,13 @@
-import { liveQuery } from 'dexie';
+import { liveQuery, type Table } from 'dexie';
 import {
   MAX_PUBLIC_LINES,
   PROTOCOL_VERSION,
   SYNC_MAX_PUSH,
+  SYNC_TABLES,
   deckBehaviorId,
+  isSyncTable,
+  sanitizeSyncedRow,
+  stampOf,
   type ServerMessage,
   type SyncChange,
   type SyncRequest,
@@ -22,11 +26,10 @@ import {
   type AccountLink,
   type JoinedPhase,
 } from '../account/link.js';
-import { db } from '../db/schema.js';
+import { db, SYNCED_TABLES, userTable } from '../db/schema.js';
 import { readOwnTradelist, readOwnWishlist } from '../db/ownLists.js';
 import { getSetting, setSetting } from '../db/settings.js';
 import { tradeEnabled, tradeWsUrl } from '../trade/config.js';
-import { sanitizeSyncedRow } from '../transfer/payload.js';
 import { stagePutMany } from './outbox.js';
 
 // The sync engine (sync plan, 2026-07-16). Drains the outbox to POST /api/sync
@@ -86,23 +89,8 @@ export function subscribeSyncStatus(cb: () => void): () => void {
 // Applying server changes
 // ---------------------------------------------------------------------------
 
-const TABLES = {
-  collection: db.collection,
-  sealedItems: db.sealedItems,
-  wishlist: db.wishlist,
-  decks: db.decks,
-  deckCards: db.deckCards,
-  deckFolders: db.deckFolders,
-  deckBehaviors: db.deckBehaviors,
-  trades: db.trades,
-  events: db.events,
-} as const;
-
-/** A row's own LWW stamp (trades are immutable → completedAt). */
-function stampOf(row: Record<string, unknown>): number {
-  const v = row.updatedAt ?? row.completedAt ?? row.ts;
-  return typeof v === 'number' ? v : 0;
-}
+// Which tables sync, how a row of each is cleaned and where its stamp lives are
+// the registry's to say (USER_TABLES in @mtg/shared).
 
 /**
  * Apply a page of changes. Returns the sequence number of the first change it
@@ -128,7 +116,7 @@ export async function applyServerChanges(changes: SyncChange[]): Promise<number 
   let blockedFrom: number | null = null;
   const byTable = new Map<SyncTable, Map<string, SyncChange>>();
   for (const c of changes) {
-    if (!TABLES[c.tbl]) {
+    if (!isSyncTable(c.tbl)) {
       const seq = typeof c.seq === 'number' ? c.seq : 0;
       blockedFrom = blockedFrom === null ? seq : Math.min(blockedFrom, seq);
       continue;
@@ -139,9 +127,9 @@ export async function applyServerChanges(changes: SyncChange[]): Promise<number 
   }
   if (byTable.size === 0) return blockedFrom;
 
-  await db.transaction('rw', [...Object.values(TABLES), db.outbox], async () => {
+  await db.transaction('rw', [...SYNCED_TABLES, db.outbox], async () => {
     for (const [tbl, rows] of byTable) {
-      const table = TABLES[tbl] as (typeof TABLES)['collection'];
+      const table = userTable(tbl) as unknown as Table<object, string>;
       const list = [...rows.values()];
       const ids = list.map((c) => c.rowId);
       const [pendings, locals] = await Promise.all([
@@ -149,7 +137,7 @@ export async function applyServerChanges(changes: SyncChange[]): Promise<number 
         table.bulkGet(ids),
       ]);
 
-      const puts: unknown[] = [];
+      const puts: object[] = [];
       const deletes: string[] = [];
       const acked: [string, string][] = [];
       list.forEach((c, i) => {
@@ -161,8 +149,8 @@ export async function applyServerChanges(changes: SyncChange[]): Promise<number 
         // Belt-and-braces LWW, applied to BOTH puts and deletes: a newer local
         // row (even one already acked, so with no pending outbox entry) must
         // not be clobbered by an older incoming change, tombstones included.
-        const local = locals[i] as Record<string, unknown> | undefined;
-        if (local && stampOf(local) > c.updatedAt) return;
+        const local = locals[i];
+        if (local && stampOf(tbl, local) > c.updatedAt) return;
 
         if (c.deleted) {
           deletes.push(c.rowId);
@@ -170,7 +158,7 @@ export async function applyServerChanges(changes: SyncChange[]): Promise<number 
           // Sanitize BEFORE dropping the pending entry: a corrupt/mismatched
           // row is skipped without discarding the valid local change it would
           // lose to.
-          const row = sanitizeSyncedRow(c.tbl, c.row);
+          const row = sanitizeSyncedRow(tbl, c.row);
           if (!row || row.id !== c.rowId) return;
           puts.push(row);
         }
@@ -180,7 +168,7 @@ export async function applyServerChanges(changes: SyncChange[]): Promise<number 
       });
 
       if (deletes.length) await table.bulkDelete(deletes);
-      if (puts.length) await table.bulkPut(puts as never[]);
+      if (puts.length) await table.bulkPut(puts);
       if (acked.length) await db.outbox.bulkDelete(acked);
     }
   });
@@ -199,8 +187,8 @@ export async function applyServerChanges(changes: SyncChange[]): Promise<number 
  * local derived data and rebuilding them would lose real chart history.
  */
 async function wipeForResync(): Promise<void> {
-  await db.transaction('rw', [...Object.values(TABLES), db.outbox], async () => {
-    await Promise.all([...Object.values(TABLES), db.outbox].map((t) => t.clear()));
+  await db.transaction('rw', [...SYNCED_TABLES, db.outbox], async () => {
+    await Promise.all([...SYNCED_TABLES, db.outbox].map((t) => t.clear()));
   });
 }
 
@@ -396,9 +384,6 @@ export async function syncNow(): Promise<void> {
 // For the sign-in flows (account/session.ts)
 // ---------------------------------------------------------------------------
 
-/** The synced tables, for a transaction that stages a seed. */
-export const SYNCED_TABLES = Object.values(TABLES);
-
 /**
  * Make the outbox every synced row this device holds: what the first device on
  * an account pushes. Runs inside the caller's transaction (SYNCED_TABLES and
@@ -407,12 +392,10 @@ export const SYNCED_TABLES = Object.values(TABLES);
  */
 export async function stageEverything(): Promise<void> {
   await db.outbox.clear();
-  for (const [tbl, table] of Object.entries(TABLES) as [SyncTable, (typeof TABLES)['collection']][]) {
-    const rows = await table.toArray();
-    // One bulk stage per table instead of a put per row — first sign-in on a
-    // large collection stages tens of thousands of rows and blocked on this.
-    await stagePutMany(tbl, rows as Parameters<typeof stagePutMany>[1]);
-  }
+  // One bulk stage per table instead of a put per row: first sign-in on a
+  // large collection stages tens of thousands of rows and blocked on this.
+  const stage = async <T extends SyncTable>(tbl: T) => stagePutMany(tbl, await userTable(tbl).toArray());
+  for (const tbl of SYNC_TABLES) await stage(tbl);
 }
 
 // ---------------------------------------------------------------------------
@@ -518,8 +501,8 @@ const KEY_REPAIRS = 'syncRepairs';
  *
  * - `containerKinds` (v0.75.1): sanitizeDeckRow dropped `kind`, so every binder
  *   and box that arrived from the server landed as a plain deck.
- * - `syncTableAdditions` (v0.129.3): applyServerChanges skips a change whose
- *   table it doesn't know (`TABLES[c.tbl]` is undefined) but still advances the
+ * - `syncTableAdditions` (v0.129.3): applyServerChanges skipped a change whose
+ *   table it didn't know but still advanced the
  *   cursor past it. So every device that pulled while running a build older
  *   than the table silently dropped those rows for good — deckFolders before
  *   v0.109.0, sealedItems before v0.117.0. Symptom: boxes added on the phone
@@ -550,8 +533,8 @@ const KEY_REPAIRS = 'syncRepairs';
  * source instead:
  *
  * - A new FIELD survives an older build (sanitizeSyncedRow keeps keys it
- *   doesn't recognize; adding one to a row type fails the build until
- *   KNOWN_KEYS in transfer/payload.ts is updated, which is the whole fix).
+ *   doesn't recognize; adding one to a row type fails the build until it has a
+ *   cleaner in the table registry, USER_TABLES in @mtg/shared).
  * - A new TABLE no longer moves the cursor past itself (applyServerChanges
  *   reports the seq it stopped at), so the rows simply wait for the update.
  *
@@ -587,7 +570,7 @@ const KEY_REPAIRS = 'syncRepairs';
  *
  * Since v0.189.1 the third hole is closed too, and THIS LIST SHOULD BE DONE:
  * an enum value a build has never seen (a zone, a format, a finish, an event
- * kind) rides through as-is (payload.ts VARIANT_KEYS), and a card behavior is
+ * kind) rides through as-is (an open enum in the table registry), and a card behavior is
  * stored whole and sanitized when read, not when stored. Seven of the ten ids
  * above shipped in the ten days before that, and each one re-pulled every
  * account on every device, which is what made the app crawl after an update.

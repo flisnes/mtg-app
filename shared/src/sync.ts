@@ -1,3 +1,4 @@
+import type { SyncTable } from './tables.js';
 import type { TradeLine, WishLine } from './user.js';
 
 // Row-level sync between a signed-in user's devices (sync plan, 2026-07-16).
@@ -8,19 +9,7 @@ import type { TradeLine, WishLine } from './user.js';
 // values so a wrong clock can't win forever). Deletes are tombstones, kept
 // forever so late-syncing devices converge.
 
-export const SYNC_TABLES = [
-  'collection',
-  'sealedItems',
-  'wishlist',
-  'decks',
-  'deckCards',
-  'deckFolders',
-  'deckBehaviors',
-  'trades',
-  'events',
-] as const;
-
-export type SyncTable = (typeof SYNC_TABLES)[number];
+// Which tables sync, and how big a row of each may be, is in tables.ts.
 
 export interface SyncChange {
   tbl: SyncTable;
@@ -99,32 +88,6 @@ export const SYNC_MAX_ROW_ID = 128;
 export const SYNC_MAX_PUSH = 1000;
 /** Max changes returned per pull before hasMore kicks in. */
 export const SYNC_MAX_PULL = 2000;
-
-/**
- * Per-row JSON size cap, in UTF-8 bytes, by table. One cap for every table let
- * a single row be 32 KB when the measured reality is under 600 bytes for
- * everything except trades, so the theoretical worst case was rows-cap ×
- * 32 KB. These are per-shape budgets instead: generous headroom over what the
- * app can actually write, tight enough that the row count bounds the bytes.
- *
- * `trades` is the outlier — the relay allows MAX_OFFER_LINES (500) per side, so
- * a big trade is ~1000 self-contained lines at ~200 bytes each. It used to
- * share the 32 KB cap, which silently 413'd any trade over ~160 lines.
- */
-export const SYNC_MAX_ROW_BYTES: Record<SyncTable, number> = {
-  collection: 4_000,
-  sealedItems: 4_000,
-  wishlist: 4_000,
-  // Carries a user-typed name + description (MAX_DECK_NAME/DESCRIPTION_LENGTH).
-  decks: 16_000,
-  deckCards: 4_000,
-  deckFolders: 4_000,
-  // MAX_BEHAVIOR_RULES x MAX_BEHAVIOR_STEPS of the widest step shape is a shade
-  // over 1 KB, so this is the usual generous headroom over what can be written.
-  deckBehaviors: 4_000,
-  trades: 256_000,
-  events: 4_000,
-};
 
 /** Total stored rows per user (tombstones included). */
 export const SYNC_MAX_ROWS_PER_USER = 500_000;

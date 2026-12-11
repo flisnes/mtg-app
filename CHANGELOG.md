@@ -2,6 +2,11 @@
 
 Testers: the app shows an "Update now" banner when a new version is published.
 
+## 0.202.11
+
+- **Changed: signing in asks first whenever this device holds anything.** When a device with data signs in to an account that also has data, the app asks before the account's copy replaces the device's. That check only looked at cards, sealed products, the wishlist, decks and trades. A device holding nothing but deck folders, card rules or history (add a card and remove it again before signing in, and history is all that is left) skipped the question: it downloaded the account and kept its old rows beside it, where no other device ever saw them. It now asks, whatever the device holds. A brand-new device still signs in without a question.
+- **Under the hood: one description of each kind of data.** Cards, sealed products, the wishlist, decks, slots, folders, card rules, trades, history and price readings were listed in six places kept in step by hand: what syncs, what a device transfer carries, what "Delete all my data" empties, what a first sync uploads, how big a row may be, how each field is checked. Six copies of one decklist, each a card or two off: missing a spot lost data without an error, which is how a transfer once unfiled every deck. There is one list now and the rest read it, the server included. Your data does not change: 764,000 rows cleaned by the old code and the new came out the same, and a two-device sync and a device transfer run in the browser on both builds stored the same rows, byte for byte.
+
 ## 0.202.10
 
 - **Fixed: deleting your data and signing back in brings your collection back.** Sign out, press "Delete all my data", sign in to the same account: the app said "syncing" and showed an empty collection, and it stayed empty. The device still remembered how far it had synced, so it believed it had everything and asked the server for nothing. Wiping the device now forgets that bookmark, and the next sign-in downloads the account. Replacing a device's data with a transfer from another device had the same flaw and gets the same fix: signing in afterwards asks which side wins.

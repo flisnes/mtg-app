@@ -24,6 +24,9 @@ export interface LineLimits {
   maxLines: number;
 }
 
+/** Bounds for one in-person trade offer (a single exchange, not a whole list). */
+export const OFFER_LINE_LIMITS: LineLimits = { maxQty: 999, maxLines: 500 };
+
 /** A whole quantity in [min, maxQty]; anything unparseable is `min`. */
 export function clampQty(v: unknown, maxQty: number, min = 1): number {
   const n = Math.floor(Number(v));

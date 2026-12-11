@@ -1,5 +1,5 @@
-import type { CollectionEntry, Deck, DeckBehavior, DeckCard, DeckFolder, SealedItem, SlotCopyFields, SyncTable, Trade, UserEvent, WishlistEntry } from '@mtg/shared';
-import { db } from './schema.js';
+import type { CollectionEntry, Deck, RowOf, SlotCopyFields, SyncTable, UserEvent } from '@mtg/shared';
+import { db, userTable } from './schema.js';
 import type { Table } from 'dexie';
 import { stageDelete, stagePut, stagePutMany } from '../sync/outbox.js';
 import type { NewEvent } from './events.js';
@@ -14,44 +14,29 @@ import type { CopyRef } from './keys.js';
 // short thing. db.outbox must be in the transaction scope, as ever.
 // ---------------------------------------------------------------------------
 
-/** The row type each synced table stores (SyncTable names ARE Dexie table names). */
-interface SyncRow {
-  collection: CollectionEntry;
-  sealedItems: SealedItem;
-  wishlist: WishlistEntry;
-  decks: Deck;
-  deckCards: DeckCard;
-  deckFolders: DeckFolder;
-  deckBehaviors: DeckBehavior;
-  trades: Trade;
-  events: UserEvent;
-}
-
-const syncedTable = <T extends SyncTable>(tbl: T) => db[tbl] as Table<SyncRow[T], string>;
-
 /** Upsert a row and stage it for sync. */
-export async function putSynced<T extends SyncTable>(tbl: T, row: SyncRow[T]): Promise<void> {
-  await syncedTable(tbl).put(row);
+export async function putSynced<T extends SyncTable>(tbl: T, row: RowOf<T>): Promise<void> {
+  await userTable(tbl).put(row);
   await stagePut(tbl, row);
 }
 
 /** Bulk upsert + stage; no-op on an empty list. */
-export async function putSyncedMany<T extends SyncTable>(tbl: T, rows: SyncRow[T][]): Promise<void> {
+export async function putSyncedMany<T extends SyncTable>(tbl: T, rows: RowOf<T>[]): Promise<void> {
   if (rows.length === 0) return;
-  await syncedTable(tbl).bulkPut(rows);
+  await userTable(tbl).bulkPut(rows);
   await stagePutMany(tbl, rows);
 }
 
 /** Delete a row and stage its tombstone (stamped now unless told later). */
 export async function deleteSynced(tbl: SyncTable, id: string, updatedAt?: number): Promise<void> {
-  await syncedTable(tbl).delete(id);
+  await userTable(tbl).delete(id);
   await stageDelete(tbl, id, updatedAt);
 }
 
 /** Bulk delete + tombstones; no-op on an empty list. */
 export async function deleteSyncedMany(tbl: SyncTable, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
-  await syncedTable(tbl).bulkDelete(ids);
+  await userTable(tbl).bulkDelete(ids);
   for (const id of ids) await stageDelete(tbl, id);
 }
 
@@ -140,10 +125,10 @@ export async function write<R>(
 export async function patchSynced<T extends 'decks' | 'deckFolders' | 'deckCards'>(
   tbl: T,
   id: string,
-  mutate: (row: SyncRow[T]) => boolean | void,
+  mutate: (row: RowOf<T>) => boolean | void,
   now = Date.now(),
-): Promise<SyncRow[T] | undefined> {
-  const row = await syncedTable(tbl).get(id);
+): Promise<RowOf<T> | undefined> {
+  const row = await userTable(tbl).get(id);
   if (!row || mutate(row) === false) return undefined;
   row.updatedAt = now;
   await putSynced(tbl, row);
@@ -158,11 +143,11 @@ export async function patchSynced<T extends 'decks' | 'deckFolders' | 'deckCards
  */
 export async function adjustRow<T extends 'collection' | 'wishlist' | 'deckCards'>(
   tbl: T,
-  existing: SyncRow[T] | undefined,
+  existing: RowOf<T> | undefined,
   delta: number,
   now: number,
-  make?: (qty: number) => SyncRow[T],
-): Promise<SyncRow[T] | undefined> {
+  make?: (qty: number) => RowOf<T>,
+): Promise<RowOf<T> | undefined> {
   if (!existing) {
     if (delta <= 0 || !make) return undefined;
     const row = make(delta);

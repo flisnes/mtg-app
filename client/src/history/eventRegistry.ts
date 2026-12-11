@@ -90,7 +90,7 @@ export function describeEvent(e: UserEvent): EventDisplay {
       return { verb: 'Marked for trade', icon: 'tradelist', direction: 'neutral' };
     default:
       // A kind from a newer build, kept by the sync sanitizer rather than
-      // dropped (payload.ts VARIANT_KEYS). Named once the app updates.
+      // dropped (an open enum in the table registry). Named once the app updates.
       return { verb: 'Changed', icon: 'history', direction: 'neutral' };
   }
 }
@@ -185,7 +185,7 @@ export function describeDeckEvent(e: UserEvent, kind: ContainerKind): EventDispl
   const shape = { icon: (added ? 'plus' : 'minus') as IconName, direction: (added ? 'in' : 'out') as EventDirection };
   if (kind !== 'deck') return { verb: added ? 'Filed here' : 'Taken out', ...shape };
   const where = BOARD_NOUN[e.board ?? 'main'];
-  // A zone this build has no noun for (see payload.ts VARIANT_KEYS).
+  // A zone this build has no noun for (an open enum in the table registry).
   if (!where) return { verb: added ? 'Added' : 'Removed', ...shape };
   return { verb: added ? `Added to ${where}` : `Removed from ${where}`, ...shape };
 }

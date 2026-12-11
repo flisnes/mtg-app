@@ -1,4 +1,4 @@
-import type { SyncTable } from '@mtg/shared';
+import { stampOf, type RowOf, type SyncTable } from '@mtg/shared';
 import { db } from '../db/schema.js';
 
 // Sync outbox staging. Every dataAccess mutation stages the latest state of
@@ -13,25 +13,18 @@ import { db } from '../db/schema.js';
 // Applying changes RECEIVED from the server must bypass dataAccess entirely
 // (write tables directly), so remote rows are never re-staged.
 
-/** Rows carry their own LWW timestamp under one of these names. */
-type StampedRow = { id: string } & (
-  | { updatedAt: number }
-  | { completedAt: number }
-);
-
-function stampOf(row: StampedRow): number {
-  return 'updatedAt' in row ? row.updatedAt : row.completedAt;
-}
+// Which field holds a row's last-write-wins stamp is the registry's to say
+// (stampOf): updatedAt everywhere but trades, which never change once completed.
 
 /** Stage an upsert: the row's current full state. */
-export async function stagePut(tbl: SyncTable, row: StampedRow): Promise<void> {
-  await db.outbox.put({ tbl, rowId: row.id, updatedAt: stampOf(row), row });
+export async function stagePut<T extends SyncTable>(tbl: T, row: RowOf<T>): Promise<void> {
+  await db.outbox.put({ tbl, rowId: row.id, updatedAt: stampOf(tbl, row), row });
 }
 
 /** Stage many upserts in one write (bulk imports/seeds). */
-export async function stagePutMany(tbl: SyncTable, rows: StampedRow[]): Promise<void> {
+export async function stagePutMany<T extends SyncTable>(tbl: T, rows: RowOf<T>[]): Promise<void> {
   if (rows.length === 0) return;
-  await db.outbox.bulkPut(rows.map((row) => ({ tbl, rowId: row.id, updatedAt: stampOf(row), row })));
+  await db.outbox.bulkPut(rows.map((row) => ({ tbl, rowId: row.id, updatedAt: stampOf(tbl, row), row })));
 }
 
 /** Stage a delete (tombstone), stamped now unless the caller needs it later than that. */
